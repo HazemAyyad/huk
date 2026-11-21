@@ -6,32 +6,57 @@ use App\Http\Controllers\Controller;
 use App\Models\AppAccount;
 use App\Models\ReligiousAccount;
 use App\Models\User;
+use App\Services\Association\AssociationPortal;
 use App\Services\Religious\AppAdminAccess;
 use App\Services\Religious\AppSessionProof;
 use App\Services\Religious\GoogleIdentity;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class AppSessionController extends Controller
 {
     public function login(Request $request, AppAdminAccess $access)
     {
         abort_unless(config('haq_app.enabled'), 503, 'app_accounts_disabled');
-        $data = $request->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:128', 'provider' => 'required|in:association,religious']);
-        $class = $data['provider'] === 'association' ? User::class : ReligiousAccount::class;
-        $owner = $class::where('email', mb_strtolower(trim($data['email'])))->first();
-        if (! $owner || $owner->getAttribute('password_enabled') === false || ! Hash::check($data['password'], $owner->password) || $owner->getAttribute('deleted_by')) {
+        $data = $request->validate(['email' => 'required|email|max:255', 'password' => 'required|string|max:128', 'provider' => 'sometimes|required|in:association,religious']);
+        $email = mb_strtolower(trim($data['email']));
+        $matches = [];
+        foreach (['association' => User::class, 'religious' => ReligiousAccount::class] as $provider => $class) {
+            if (isset($data['provider']) && $data['provider'] !== $provider) {
+                continue;
+            }
+            $owner = $class::where('email', $email)->first();
+            if ($owner && $owner->getAttribute('password_enabled') !== false && ! $owner->getAttribute('deleted_by')
+                && ! $owner->getAttribute('deleted_at') && Hash::check($data['password'], $owner->password)) {
+                $matches[$provider] = $owner;
+            }
+        }
+        if (! $matches) {
             throw ValidationException::withMessages(['email' => 'invalid_credentials']);
         }
-        $field = $data['provider'] === 'association' ? 'user_id' : 'religious_account_id';
+        $provider = array_key_first($matches);
+        if (count($matches) === 2) {
+            // Only a pre-existing explicit link can resolve identical credentials.
+            $linked = AppAccount::where('user_id', $matches['association']->id)
+                ->where('religious_account_id', $matches['religious']->id)->first();
+            if (! $linked) {
+                throw ValidationException::withMessages(['email' => 'ambiguous_credentials']);
+            }
+            $provider = $linked->association_enabled ? 'association' : 'religious';
+        }
+        $owner = $matches[$provider];
+        $field = $provider === 'association' ? 'user_id' : 'religious_account_id';
         $account = AppAccount::firstOrCreate([$field => $owner->id], [
             'association_enabled' => $field === 'user_id', 'religious_enabled' => $field === 'religious_account_id',
         ]);
-        abort_unless($account->active && in_array($data['provider'], $account->areas(), true), 403, 'area_denied');
+        abort_unless($account->active && in_array($provider, $account->areas(), true), 403, 'area_denied');
 
-        return $this->issue($account, $access, $data['provider'], device: $request->input('device'));
+        return $this->issue($account, $access, $provider, device: $request->input('device'));
     }
 
     // Existing verified religious login/Google sessions can enter the aggregate
@@ -56,7 +81,22 @@ final class AppSessionController extends Controller
 
         return ['id' => $account->id, 'name' => $owner?->name, 'areas' => $areas, 'religious_account_id' => $account->religious_account_id,
             'account_type' => count($areas) === 2 ? 'association_and_religious' : ($areas[0] ?? 'none'),
+            'beneficiary_access' => $this->hasBeneficiaryAccess($account, $owner),
             'roles' => $roles, ...$access->session($account)];
+    }
+
+    private function hasBeneficiaryAccess(AppAccount $account, User|ReligiousAccount|null $owner): bool
+    {
+        if (! $owner instanceof User || ! $owner->telegram_user_id || ! Schema::hasTable('association_deleted_records')) {
+            return false;
+        }
+        try {
+            app(AssociationPortal::class)->person($account);
+
+            return true;
+        } catch (ModelNotFoundException|HttpException) {
+            return false;
+        }
     }
 
     private function issue(AppAccount $account, AppAdminAccess $access, string $provider, bool $religiousSession = true, mixed $device = null)

@@ -152,9 +152,9 @@ final class HaqAppAccessTest extends TestCase
     {
         $religious = $this->religious();
         $staff = $this->staff('user');
-        $this->postJson('/api/v2/account/login', ['provider' => 'religious', 'email' => $religious->email, 'password' => 'testing-password'])
+        $this->postJson('/api/v2/account/login', ['email' => $religious->email, 'password' => 'testing-password'])
             ->assertOk()->assertJsonPath('data.account.areas', ['religious'])->assertJsonPath('data.account.admin_access', false);
-        $this->postJson('/api/v2/account/login', ['provider' => 'association', 'email' => $staff->email, 'password' => 'testing-password'])
+        $this->postJson('/api/v2/account/login', ['email' => $staff->email, 'password' => 'testing-password'])
             ->assertOk()->assertJsonPath('data.account.areas', ['association'])->assertJsonMissingPath('data.religious_session');
         // Explicitly link, never by equal email. Existing duplicate aggregates require a separate reviewed merge.
         $association = AppAccount::where('user_id', $staff->id)->first();
@@ -164,6 +164,30 @@ final class HaqAppAccessTest extends TestCase
         $this->postJson('/api/v2/account/login', ['provider' => 'association', 'email' => $staff->email, 'password' => 'testing-password'])
             ->assertOk()->assertJsonPath('data.account.areas', ['association', 'religious'])
             ->assertJsonPath('data.account.admin_access', false)->assertJsonPath('data.religious_session.account.id', $religious->id);
+    }
+
+    public function test_unified_login_requires_an_explicit_link_for_identical_credentials(): void
+    {
+        [, $account] = $this->admin();
+        $staff = User::findOrFail($account->user_id);
+        $religious = $this->religious($staff->email);
+        $input = ['email' => $staff->email, 'password' => 'testing-password'];
+        $this->postJson('/api/v2/account/login', $input)
+            ->assertUnprocessable()->assertJsonPath('errors.email.0', 'ambiguous_credentials')->assertJsonMissingPath('data.token');
+        $this->assertNull($account->fresh()->religious_account_id);
+        $this->assertSame(1, AppAccount::count());
+
+        $religious->forceFill(['password' => 'different-reader-password'])->save();
+        $this->postJson('/api/v2/account/login', [...$input, 'password' => 'different-reader-password'])
+            ->assertOk()->assertJsonPath('data.account.admin_access', false)
+            ->assertJsonPath('data.account.areas', ['religious']);
+
+        AppAccount::where('religious_account_id', $religious->id)->delete();
+        $religious->forceFill(['password' => 'testing-password'])->save();
+        $account->update(['religious_account_id' => $religious->id, 'religious_enabled' => true]);
+        $this->postJson('/api/v2/account/login', $input)->assertOk()
+            ->assertJsonPath('data.account.id', $account->id)->assertJsonPath('data.account.admin_access', true)
+            ->assertJsonPath('data.religious_session.account.id', $religious->id);
     }
 
     public function test_content_only_publication_requires_review_and_keeps_incomplete_interface_out_of_legacy_discovery(): void

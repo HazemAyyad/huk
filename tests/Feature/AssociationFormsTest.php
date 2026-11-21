@@ -55,11 +55,21 @@ final class AssociationFormsTest extends AssociationTestCase
     public function test_staff_can_open_only_selected_fields_for_correction_and_schema_changes_preserve_the_original_submission(): void
     {
         $category = $this->category();
-        [$admin] = $this->actor();
-        $adminToken = $this->token($admin);
+        [, $staff] = $this->actor();
+        $staffLogin = $this->postJson('/api/v2/account/login', ['email' => $staff->email, 'password' => 'testing-password'])
+            ->assertOk()->assertJsonPath('data.account.admin_access', true)
+            ->assertJsonPath('data.account.beneficiary_access', false)->json('data.token');
+        $adminToken = $this->withToken($staffLogin)->postJson('/api/v2/admin/session')->assertOk()->json('data.token');
         $form = $this->withToken($adminToken)->postJson('/api/v2/admin/association/records/forms', ['operation_id' => (string) Str::uuid(), 'record' => $this->record($category)])->assertOk()->json('data.record');
         $owner = $this->owner($category, '111111111');
-        $submission = $this->save($owner, $form, ['phone' => '123', 'address' => 'Old'], true)->assertOk()->json('data.submission');
+        $ownerToken = $this->postJson('/api/v2/account/login', ['email' => User::findOrFail($owner->user_id)->email, 'password' => 'owner-password'])
+            ->assertOk()->assertJsonPath('data.account.admin_access', false)
+            ->assertJsonPath('data.account.beneficiary_access', true)->json('data.token');
+        $this->withToken($ownerToken)->getJson('/api/v2/association/forms/'.$form['id'])->assertOk();
+        $submission = $this->withToken($ownerToken)->postJson('/api/v2/association/forms/'.$form['id'].'/submit', [
+            'operation_id' => (string) Str::uuid(), 'form_revision' => $form['revision'],
+            'answers' => ['phone' => '123', 'address' => 'Old'], 'final' => true,
+        ])->assertOk()->json('data.submission');
         $review = $this->withToken($adminToken)->postJson('/api/v2/admin/association/records/submissions/'.$submission['id'].'/action', ['action' => 'review', 'operation_id' => (string) Str::uuid(),
             'expected_revision' => $submission['_revision'], 'status' => 'correction_requested', 'reason' => 'صحح العنوان', 'editable_fields' => ['address']])->assertOk()->json('data.record');
         $updated = $this->record($category);
