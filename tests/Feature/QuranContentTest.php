@@ -63,4 +63,24 @@ final class QuranContentTest extends TestCase
         $this->getJson('/api/v1/quran/content/meanings/1/8')->assertUnprocessable();
         Http::assertNothingSent();
     }
+
+    public function test_mukhtasar_preserves_its_official_text_and_checks_the_verse(): void
+    {
+        $data = ['result' => ['sura' => '19', 'aya' => '31', 'translation' => 'نص المختصر من المصدر']];
+        Http::fake(['quranenc.com/*' => Http::response($data)]);
+        $this->getJson('/api/v1/quran/content/tafsirs/-1/19/31')->assertOk()
+            ->assertJsonPath('data.result.translation', $data['result']['translation'])
+            ->assertJsonPath('source', 'QuranEnc.com • المختصر في تفسير القرآن الكريم');
+        $this->getJson('/api/v1/quran/content/tafsirs/-1/19/32')->assertStatus(502);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'arabic_mokhtasar/19/31'));
+    }
+
+    public function test_muyassar_uses_its_provider_id_and_keeps_original_html(): void
+    {
+        Http::fake(['api.quran.com/*' => Http::response(['tafsir' => [
+            'resource_id' => 16, 'verses' => ['2:2' => []], 'text' => '<p>نص الميسر</p>',
+        ]])]);
+        $this->getJson('/api/v1/quran/content/tafsirs/16/2/2')->assertOk()
+            ->assertJsonPath('data.tafsir.text', '<p>نص الميسر</p>');
+    }
 }

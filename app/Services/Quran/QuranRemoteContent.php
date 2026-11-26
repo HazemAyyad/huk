@@ -8,7 +8,7 @@ use RuntimeException;
 
 final class QuranRemoteContent
 {
-    public const TAFSIRS = [91 => 'تفسير السعدي', 15 => 'تفسير الطبري', 14 => 'تفسير ابن كثير', 90 => 'تفسير القرطبي'];
+    public const TAFSIRS = [-1 => 'المختصر في تفسير القرآن الكريم', 16 => 'التفسير الميسر', 91 => 'تفسير السعدي', 15 => 'تفسير الطبري', 14 => 'تفسير ابن كثير', 90 => 'تفسير القرطبي'];
 
     private function fetch(string $url, callable $valid): array
     {
@@ -56,6 +56,16 @@ final class QuranRemoteContent
 
     public function tafsir(int $source, string $key): array
     {
+        if ($source === -1) {
+            [$surah, $ayah] = array_map('intval', explode(':', $key));
+
+            return $this->fetch("https://quranenc.com/api/v1/translation/aya/arabic_mokhtasar/{$surah}/{$ayah}",
+                fn (array $data) => (int) ($data['result']['sura'] ?? 0) === $surah
+                    && (int) ($data['result']['aya'] ?? 0) === $ayah
+                    && is_string($data['result']['translation'] ?? null)
+                    && trim($data['result']['translation']) !== '');
+        }
+
         return $this->fetch("https://api.quran.com/api/v4/tafsirs/{$source}/by_ayah/{$key}",
             fn (array $data) => ($data['tafsir']['resource_id'] ?? null) === $source && isset($data['tafsir']['verses'][$key]) && ! empty($data['tafsir']['text']));
     }

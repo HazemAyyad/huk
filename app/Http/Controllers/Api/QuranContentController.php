@@ -45,7 +45,8 @@ final class QuranContentController extends Controller
         Validator::make(compact('source'), ['source' => ['required', 'integer', Rule::in(array_keys(QuranRemoteContent::TAFSIRS))]])->validate();
         $key = $this->reference($surah, $ayah);
 
-        return $this->respond(fn () => $this->content->tafsir((int) $source, $key), 'Quran.com • '.QuranRemoteContent::TAFSIRS[(int) $source]);
+        return $this->respond(fn () => $this->content->tafsir((int) $source, $key),
+            ($source === '-1' ? 'QuranEnc.com' : 'Quran.com').' • '.QuranRemoteContent::TAFSIRS[(int) $source]);
     }
 
     public function meanings(string $surah, string $ayah): JsonResponse
