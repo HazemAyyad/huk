@@ -99,10 +99,12 @@ final class ReligiousModuleSync
         }
         if ($kind === 'dhikr') {
             $hasPreface = array_key_exists('preface', $value);
-            $this->fields($value, $hasPreface ? ['id', 'text', 'target', 'source', 'preface'] : ['id', 'text', 'target', 'source']);
+            $hasBenefit = array_key_exists('benefit', $value);
+            $this->fields($value, ['id', 'text', 'target', 'source', ...($hasPreface ? ['preface'] : []), ...($hasBenefit ? ['benefit'] : [])]);
 
             return ['id' => $id, 'text' => $this->text($value['text'], 10000), 'target' => $this->number($value['target'], 1),
-                'source' => $this->text($value['source'], 500, true), ...($hasPreface ? ['preface' => $this->text($value['preface'], 500, true)] : [])];
+                'source' => $this->text($value['source'], 500, true), ...($hasPreface ? ['preface' => $this->text($value['preface'], 500, true)] : []),
+                ...($hasBenefit ? ['benefit' => $this->text($value['benefit'], 2000, true)] : [])];
         }
         if ($kind === 'session') {
             $this->fields($value, ['id', 'group_id', 'day', 'epoch', 'targets', 'mode', 'catalog_version', 'auto_advance', 'cursor']);

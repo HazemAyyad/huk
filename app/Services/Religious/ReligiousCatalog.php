@@ -25,7 +25,7 @@ final class ReligiousCatalog
     {
         $directory = dirname($this->path());
         if (! is_dir($directory)) {
-            return $this->extendLegacy($this->read(resource_path('religious/catalog.json')));
+            return $this->withSahih($this->extendLegacy($this->read(resource_path('religious/catalog.json'))));
         }
         $lock = fopen($directory.'/catalog.lock', 'c');
         if (! $lock) {
@@ -34,11 +34,28 @@ final class ReligiousCatalog
         try {
             flock($lock, LOCK_SH);
 
-            return $this->extendLegacy($this->read(is_file($this->path()) ? $this->path() : resource_path('religious/catalog.json')));
+            return $this->withSahih($this->extendLegacy($this->read(is_file($this->path()) ? $this->path() : resource_path('religious/catalog.json'))));
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
         }
+    }
+
+    private function withSahih(array $data): array
+    {
+        $corpus = $this->read(resource_path('religious/sahih.json'));
+        $items = array_column($data['items'], null, 'id');
+        foreach ($corpus['items'] as $item) {
+            // Keep an administrator's existing edits and unpublished records.
+            $items[$item['id']] ??= $item;
+        }
+        $data['items'] = array_values($items);
+        if (($data['sahih_source_sha256'] ?? '') !== $corpus['source_sha256']) {
+            $data['version'] = 'sahih-'.hash('sha256', $data['version'].$corpus['source_sha256']);
+            $data['sahih_source_sha256'] = $corpus['source_sha256'];
+        }
+
+        return $data;
     }
 
     private function read(string $path): array

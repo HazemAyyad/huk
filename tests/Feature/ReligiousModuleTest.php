@@ -56,6 +56,18 @@ final class ReligiousModuleTest extends TestCase
             'occurred_at' => '2026-10-24T08:30:00.123Z', 'day' => '2026-10-24', 'utc_offset_minutes' => 180, 'reverses' => null];
     }
 
+    public function test_optional_dhikr_benefit_roundtrips_without_changing_legacy_operations(): void
+    {
+        $legacy = $this->operation();
+        $first = $this->sync->personal($this->owner, [$legacy]);
+        $this->assertSame($legacy['value'], $first['entities']->{$legacy['key']}['value']);
+        $updated = [...$legacy, 'id' => (string) Str::uuid(), 'base_revision' => $first['revision'],
+            'value' => [...$legacy['value'], 'benefit' => 'فضل كتبه المستخدم', 'preface' => 'مقدمة']];
+        $next = $this->sync->personal($this->owner, [$updated]);
+        $this->assertEquals($updated['value'], $next['entities']->{$legacy['key']}['value']);
+        $this->assertSame($next['revision'], $this->sync->personal($this->owner, [$legacy])['revision']);
+    }
+
     public function test_capabilities_auth_and_disabled_service_are_honest(): void
     {
         $this->getJson('/api/v1/religious/capabilities')->assertOk()->assertJsonPath('data.personal_sync', true)
