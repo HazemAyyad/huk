@@ -12,6 +12,8 @@ Route::prefix('v1/religious/account')->middleware('throttle:15,1')->group(functi
     Route::post('login', [ReligiousAccountController::class, 'login']);
     Route::get('capabilities', [ReligiousIdentityController::class, 'capabilities']);
     Route::post('google', [ReligiousIdentityController::class, 'google']);
+    Route::post('facebook', [ReligiousIdentityController::class, 'facebook']);
+    Route::post('facebook/nonce', [ReligiousIdentityController::class, 'facebookNonce']);
     Route::post('forgot-password', [ReligiousIdentityController::class, 'forgot'])->middleware('throttle:5,1,religious-recovery');
     Route::post('reset-password', [ReligiousIdentityController::class, 'reset'])->middleware('throttle:5,1,religious-recovery');
     Route::middleware(['auth:sanctum', ReligiousAccountOnly::class])->group(function (): void {
@@ -19,6 +21,9 @@ Route::prefix('v1/religious/account')->middleware('throttle:15,1')->group(functi
         Route::post('logout', [ReligiousAccountController::class, 'logout']);
         Route::patch('profile', [ReligiousIdentityController::class, 'profile']);
         Route::post('google/link', [ReligiousIdentityController::class, 'link']);
+        Route::post('facebook/link', [ReligiousIdentityController::class, 'linkFacebook']);
+        Route::post('profile/photo', [\App\Http\Controllers\Api\ReligiousProfilePhotoController::class, 'save']);
+        Route::delete('profile/photo', [\App\Http\Controllers\Api\ReligiousProfilePhotoController::class, 'destroy']);
         Route::delete('', [ReligiousIdentityController::class, 'destroy']);
     });
 });

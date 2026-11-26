@@ -13,7 +13,7 @@ final class ReligiousAccount extends Authenticatable
 
     protected $fillable = ['name', 'email', 'password', 'username'];
 
-    protected $hidden = ['password', 'google_subject'];
+    protected $hidden = ['password', 'google_subject', 'facebook_subject', 'profile_photo_path'];
 
     protected function casts(): array
     {

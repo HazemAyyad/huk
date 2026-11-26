@@ -128,10 +128,11 @@ final class AppSessionController extends Controller
         return response()->json(['data' => $this->profile($request->user(), $access)]);
     }
 
-    public function link(Request $request, AppAdminAccess $access, GoogleIdentity $google)
+    public function link(Request $request, AppAdminAccess $access, GoogleIdentity $google, \App\Services\Religious\FacebookIdentity $facebook)
     {
         $data = $request->validate(['provider' => 'required|in:association,religious', 'email' => 'required|email|max:255',
-            'password' => 'required|string|max:128', 'current_password' => 'nullable|string|max:128', 'current_id_token' => 'nullable|string|max:10000']);
+            'password' => 'required|string|max:128', 'current_password' => 'nullable|string|max:128', 'current_id_token' => 'nullable|string|max:10000',
+            'current_facebook_token' => 'nullable|string|max:10000', 'current_facebook_nonce' => 'nullable|string|size:64']);
         $account = $request->user();
         abort_unless(count($account->areas()) === 1 && ! in_array($data['provider'], $account->areas(), true), 409, 'already_linked');
         $source = $account->areas()[0];
@@ -140,6 +141,10 @@ final class AppSessionController extends Controller
         if (! $verified && $owner instanceof ReligiousAccount && ! empty($data['current_id_token'])) {
             $claims = $google->verify($data['current_id_token']);
             $verified = $owner->google_subject !== null && $owner->google_subject === $claims['sub'] && ($claims['iat'] ?? 0) >= time() - 300;
+        }
+        if (! $verified && $owner instanceof ReligiousAccount && ! empty($data['current_facebook_token'])) {
+            $claims = $facebook->verify($data['current_facebook_token'], fresh: true, nonce: $data['current_facebook_nonce'] ?? null);
+            $verified = $owner->facebook_subject !== null && $owner->facebook_subject === $claims['sub'];
         }
         if (! $verified) {
             throw ValidationException::withMessages(['current_password' => 'reauthentication_required']);
