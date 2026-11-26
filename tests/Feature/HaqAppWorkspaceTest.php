@@ -249,6 +249,43 @@ final class HaqAppWorkspaceTest extends TestCase
         $this->assertSame(0, app(AppManagedContent::class)->state()['revision']);
     }
 
+    public function test_published_controls_change_the_public_view_without_deleting_catalog_data(): void
+    {
+        [$token] = $this->admin();
+        $this->withToken($token);
+        $url = '/api/v2/app-content/managed';
+        $managed = app(AppManagedContent::class);
+        $baseline = $this->getJson($url)->assertOk();
+        $original = json_decode($baseline->json('data.payload'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($managed->state()['published'], $original);
+        $this->getJson($url, ['If-None-Match' => $baseline->headers->get('ETag')])->assertStatus(304);
+        $item = $original['adhkar']['items'][0];
+        $this->postJson($this->url('adhkar-items'), ['record' => [...$item, 'published' => false], 'revision' => 0])->assertOk();
+        $rows = $this->getJson($this->url('quran-reciters'))->assertOk()->json('data.items');
+        $this->postJson($this->url('quran-reciters'), ['record' => [...$rows[0], 'published' => false], 'revision' => 1])->assertOk();
+        $this->postJson($this->url('quran-reciters'), ['record' => [...$rows[2], 'position' => 1], 'revision' => 2])->assertOk();
+        $smart = $this->getJson($this->url('smart-reminders'))->assertOk()->json('data.items.0');
+        $smart['item_ids'] = array_column(array_slice($original['adhkar']['items'], 0, 2), 'id');
+        $this->postJson($this->url('smart-reminders'), ['record' => [...$smart, 'published' => true], 'revision' => 3])->assertOk();
+        $calendar = $this->getJson($this->url('calendar-policy'))->assertOk()->json('data.items.0');
+        $this->postJson($this->url('calendar-policy'), ['record' => [...$calendar, 'published' => true, 'fajr' => -31], 'revision' => 4])->assertUnprocessable();
+        $this->postJson($this->url('calendar-policy'), ['record' => [...$calendar, 'published' => true, 'hijri_enabled' => true, 'hijri' => -1, 'fajr' => 3], 'revision' => 4])->assertOk();
+        $this->getJson($url, ['If-None-Match' => $baseline->headers->get('ETag')])->assertStatus(304);
+        $this->postJson($this->url('calendar-policy/catalog/action'), ['action' => 'review', 'revision' => 5])->assertOk();
+        $this->postJson($this->url('calendar-policy/catalog/action'), ['action' => 'publish', 'revision' => 5])->assertOk();
+
+        $release = $this->getJson($url, ['If-None-Match' => $baseline->headers->get('ETag')])->assertOk();
+        $public = json_decode($release->json('data.payload'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertNotContains($item['id'], array_column($public['adhkar']['items'], 'id'));
+        $this->assertSame(false, $managed->state()['published']['adhkar']['items'][0]['published']);
+        $this->assertContains($item['id'], $managed->state()['published']['smart-reminders'][0]['item_ids']);
+        $this->assertSame($rows[2]['id'], $public['quran-reciters'][0]['id']);
+        $this->assertFalse(collect($public['quran-reciters'])->firstWhere('id', $rows[0]['id'])['published']);
+        $this->assertSame(-1, $public['calendar-policy'][0]['hijri']);
+        $this->assertSame(3, $public['calendar-policy'][0]['fajr']);
+        $this->getJson($url, ['If-None-Match' => $release->headers->get('ETag')])->assertStatus(304);
+    }
+
     public function test_library_uses_original_catalog_validation_and_optimistic_versions(): void
     {
         [$token] = $this->admin();

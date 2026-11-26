@@ -177,6 +177,7 @@ final class ReligiousCatalog
             'verseKeys' => 'present|array|max:300', 'verseKeys.*' => 'required|string|distinct',
             'audioUrl' => 'nullable|url:https|max:2000', 'reciter' => 'nullable|string|max:200',
             'transliteration' => 'nullable|string|max:200',
+            'position' => 'nullable|integer|min:1|max:100000',
             'related' => 'present|array|max:100', 'related.*' => 'required|string|distinct',
             'sections' => 'present|array|max:20', 'sections.*' => 'array:title,text,source',
             'sections.*.title' => 'required|string|max:200', 'sections.*.text' => 'required|string|max:150000',
@@ -206,14 +207,16 @@ final class ReligiousCatalog
                     throw ValidationException::withMessages(['related' => 'أضف مواد صوتية مباشرة إلى القائمة.']);
                 }
             }
-            foreach ($catalog['items'] as &$item) {
-                if ($item['id'] === $data['id']) {
-                    $item = $data;
-
-                    return $catalog;
-                }
+            $index = array_search($data['id'], array_column($catalog['items'], 'id'), true);
+            $position = $data['position'] ?? ($index === false ? count($catalog['items']) + 1 : $index + 1);
+            unset($data['position']);
+            $original = $index === false ? [] : $catalog['items'][$index];
+            if ($index !== false) {
+                array_splice($catalog['items'], $index, 1);
             }
-            $catalog['items'][] = $data;
+            array_splice($catalog['items'], min($position - 1, count($catalog['items'])), 0, [
+                array_replace($original, $data),
+            ]);
 
             return $catalog;
         });
@@ -296,7 +299,7 @@ final class ReligiousCatalog
         }
         try {
             flock($lock, LOCK_EX);
-            $data = $change($this->extendLegacy($this->read(is_file($this->path()) ? $this->path() : resource_path('religious/catalog.json'))));
+            $data = $change($this->withSahih($this->extendLegacy($this->read(is_file($this->path()) ? $this->path() : resource_path('religious/catalog.json')))));
             $data['version'] = 'admin-'.hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
             // Write a complete sibling, then replace while readers hold the directory lock.
             $temporary = $dir.'/catalog-'.bin2hex(random_bytes(8)).'.tmp';

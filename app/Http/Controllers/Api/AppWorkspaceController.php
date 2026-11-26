@@ -22,10 +22,12 @@ final class AppWorkspaceController extends Controller
         'library' => 'library.manage', 'categories' => 'library.manage', 'moods' => 'library.manage', 'ramadan' => 'library.manage',
         'adhkar-items' => 'catalogs.manage', 'adhkar-groups' => 'catalogs.manage', 'sakinah' => 'catalogs.manage',
         'daily' => 'catalogs.manage', 'audio' => 'catalogs.manage',
-        'tafsirs' => 'catalogs.manage',
+        'tafsirs' => 'catalogs.manage', 'quran-reciters' => 'catalogs.manage',
+        'smart-reminders' => 'catalogs.manage', 'calendar-policy' => 'catalogs.manage',
         'accounts' => 'accounts.manage', 'push' => 'services.manage', 'assistant' => 'services.manage',
         'subscriptions' => 'services.manage', 'health' => 'services.manage', 'service-settings' => 'services.manage',
     ];
+    private const ORDERED = ['adhkar-groups', 'quran-reciters', 'audio', 'sakinah', 'tafsirs'];
 
     private const TABLES = ['messages' => 'religious_publications', 'stories' => 'religious_publications', 'schedule' => 'religious_publications',
         'circles' => 'religious_circles', 'entries' => 'religious_community_entries', 'reports' => 'religious_community_reports'];
@@ -36,7 +38,7 @@ final class AppWorkspaceController extends Controller
     {
         $permission = self::PERMISSIONS[$section] ?? abort(404);
         $grant = $this->access->require($request->user());
-        $managed = in_array($section, ['adhkar-items', 'adhkar-groups', 'sakinah', 'daily', 'audio', 'tafsirs']);
+        $managed = $permission === 'catalogs.manage';
         $readOrAction = $request->isMethod('get') || $request->route('id') !== null;
         abort_unless(in_array($permission, $grant->effective_permissions, true) || ($managed && $readOrAction && array_intersect(['catalogs.review', 'catalogs.publish'], $grant->effective_permissions)), 403);
         abort_unless(json_decode($grant->locales, true) === [], 403, 'هذه الإدارة تحتاج صلاحية عامة للتطبيق');
@@ -56,11 +58,21 @@ final class AppWorkspaceController extends Controller
         return response()->json(['data' => ['sections' => $sections]])->header('Cache-Control', 'no-store');
     }
 
-    public function publicContent()
+    public function publicContent(Request $request)
     {
-        $payload = json_encode($this->managed->published(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $document = $this->managed->published();
+        if ($request->query('catalog') !== '2') {
+            $document['tafsirs'] = array_values(array_filter($document['tafsirs'] ?? [],
+                fn ($row) => ! in_array($row['id'], ['-1', '16'], true)));
+        }
+        $payload = json_encode($document, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $hash = hash('sha256', $payload);
+        if ($request->getETags() === ['*'] || in_array('"'.$hash.'"', $request->getETags(), true)) {
+            return response('', 304)->setEtag($hash)->header('Cache-Control', 'public, no-cache');
+        }
 
-        return response()->json(['data' => ['schema' => 1, 'payload' => $payload, 'bytes' => strlen($payload), 'sha256' => hash('sha256', $payload)]])->header('Cache-Control', 'no-store');
+        return response()->json(['data' => ['schema' => 1, 'payload' => $payload, 'bytes' => strlen($payload), 'sha256' => $hash]])
+            ->setEtag($hash)->header('Cache-Control', 'public, no-cache');
     }
 
     public function index(Request $request, string $section)
@@ -70,9 +82,9 @@ final class AppWorkspaceController extends Controller
         $state = $this->managed->state();
         $catalog = $this->catalog->all();
         $fields = AppAdminSchema::fields($section === 'schedule' ? 'messages' : $section, $catalog, $state['draft']);
-        $data = ['fields' => $fields, 'items' => [], 'can_create' => count($fields) > 0 && ! in_array($section, ['sakinah', 'moods', 'service-settings', 'schedule', 'tafsirs']),
+        $data = ['fields' => $fields, 'items' => [], 'can_create' => count($fields) > 0 && ! in_array($section, ['sakinah', 'moods', 'service-settings', 'schedule', 'tafsirs', 'quran-reciters', 'smart-reminders', 'calendar-policy']),
             'version' => $catalog['version'], 'revision' => $state['revision'], 'reviewed' => $state['reviewed_revision'] === $state['revision'],
-            'managed' => in_array($section, ['adhkar-items', 'adhkar-groups', 'sakinah', 'daily', 'audio', 'tafsirs'])];
+            'managed' => self::PERMISSIONS[$section] === 'catalogs.manage'];
         $data['can_edit'] = in_array(self::PERMISSIONS[$section], $this->access->require($request->user())->effective_permissions, true);
         $data['can_create'] = $data['can_create'] && $data['can_edit'];
         if (isset(self::TABLES[$section])) {
@@ -125,10 +137,16 @@ final class AppWorkspaceController extends Controller
         } elseif ($data['managed']) {
             $data['items'] = $this->managed->records($state['draft'], $section);
             $published = array_column($this->managed->records($state['published'], $section), null, 'id');
-            $data['items'] = array_map(function ($row) use ($state, $section, $published) {
+            $draftPositions = array_flip(array_column($data['items'], 'id'));
+            $publishedPositions = array_flip(array_keys($published));
+            $data['items'] = array_map(function ($row) use ($state, $section, $published, $draftPositions, $publishedPositions) {
                 $row['_reviewed'] = hash_equals($this->managed->recordHash($state, $section, $row['id']), $state['record_reviews'][$section][$row['id']] ?? '');
                 $record = $row; unset($record['_reviewed']);
-                $row['_has_unpublished_changes'] = ($published[$row['id']] ?? null) !== $record;
+                $row['_has_unpublished_changes'] = ($published[$row['id']] ?? null) !== $record
+                    || (in_array($section, self::ORDERED, true) && ($publishedPositions[$row['id']] ?? null) !== $draftPositions[$row['id']]);
+                if (in_array($section, ['adhkar-items', 'adhkar-groups', 'sakinah'], true)) {
+                    $row['published'] ??= true;
+                }
                 return $row;
             }, $data['items']);
         } elseif ($section === 'accounts') {
@@ -171,7 +189,7 @@ final class AppWorkspaceController extends Controller
                 ['title' => 'مزامنة النشاط', 'status' => config('religious_modules.sync_enabled') ? 'مفعّلة في إعدادات الخادم' : 'غير مفعّلة'],
             ];
         }
-        if (in_array($section, ['categories', 'adhkar-groups'])) {
+        if (in_array($section, ['library', 'categories', ...self::ORDERED], true)) {
             $data['items'] = array_map(fn ($item, $index) => [...$item, 'position' => $index + 1], $data['items'], array_keys($data['items']));
         }
         if (! isset(self::TABLES[$section]) && ! empty($query['q'])) {
@@ -251,7 +269,7 @@ final class AppWorkspaceController extends Controller
         $this->requireSection($request, $section);
         $data = $request->validate(['action' => 'required|string', 'revision' => 'nullable|integer|min:0']);
         $action = $data['action'];
-        if (in_array($section, ['adhkar-items', 'adhkar-groups', 'sakinah', 'daily', 'audio', 'tafsirs'])) {
+        if (self::PERMISSIONS[$section] === 'catalogs.manage') {
             $this->access->require($request->user(), in_array($action, ['review', 'review_record'], true) ? 'catalogs.review' : 'catalogs.publish');
             abort_unless(in_array($action, ['review', 'publish', 'review_record', 'publish_record']) && isset($data['revision']), 422);
             match ($action) {

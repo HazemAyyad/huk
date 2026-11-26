@@ -8,6 +8,12 @@ use Illuminate\Validation\Rule;
 /** Versioned editorial drafts; public clients see only reviewed, published snapshots. */
 final class AppManagedContent
 {
+    private const CATALOG_DEFAULTS = [
+        'smart-reminders' => [['id' => 'smart', 'title' => 'محتوى التنبيهات الذكية', 'published' => false, 'item_ids' => []]],
+        'calendar-policy' => [['id' => 'calendar', 'title' => 'التاريخ الهجري ومواقيت الصلاة', 'published' => false,
+            'hijri_enabled' => false, 'hijri' => 0, 'fajr' => 0, 'sunrise' => 0, 'dhuhr' => 0, 'asr' => 0, 'maghrib' => 0, 'isha' => 0]],
+    ];
+
     public function path(): string
     {
         return config('haq_app.managed_path', storage_path('app/haq-admin/content.json'));
@@ -35,7 +41,23 @@ final class AppManagedContent
 
     public function published(): array
     {
-        return $this->state()['published'];
+        $document = $this->state()['published'];
+        $items = array_values(array_filter($document['adhkar']['items'], fn ($row) => $row['published'] ?? true));
+        $visible = array_fill_keys(array_column($items, 'id'), true);
+        $groups = [];
+        foreach ($document['adhkar']['groups'] as $group) {
+            if (! ($group['published'] ?? true)) {
+                continue;
+            }
+            $group['item_ids'] = array_values(array_filter($group['item_ids'], fn ($id) => isset($visible[$id])));
+            if ($group['item_ids']) {
+                $groups[] = $group;
+            }
+        }
+        $document['adhkar']['items'] = $items;
+        $document['adhkar']['groups'] = $groups;
+
+        return $document;
     }
 
     public function change(int $revision, callable $change): array
@@ -73,7 +95,7 @@ final class AppManagedContent
     {
         return match ($section) {
             'adhkar-items' => ['adhkar', 'items'], 'adhkar-groups' => ['adhkar', 'groups'],
-            'sakinah', 'daily', 'audio', 'tafsirs' => [$section],
+            'sakinah', 'daily', 'audio', 'tafsirs', 'quran-reciters', 'smart-reminders', 'calendar-policy' => [$section],
             default => abort(404),
         };
     }
@@ -81,8 +103,26 @@ final class AppManagedContent
     public function records(array $document, string $section): array
     {
         $keys = $this->collection($section);
+        if ($section === 'tafsirs') {
+            $rows = $document['tafsirs'] ?? [];
+            $ids = array_column($rows, 'id');
 
-        return count($keys) === 1 ? $document[$keys[0]] : $document[$keys[0]][$keys[1]];
+            return [...array_filter([
+                ['id' => '-1', 'title' => 'المختصر في تفسير القرآن الكريم', 'published' => true],
+                ['id' => '16', 'title' => 'التفسير الميسر', 'published' => true],
+            ], fn ($row) => ! in_array($row['id'], $ids, true)), ...$rows];
+        }
+
+        return count($keys) === 1
+            ? ($document[$keys[0]] ?? $this->defaults($section))
+            : $document[$keys[0]][$keys[1]];
+    }
+
+    private function defaults(string $section): array
+    {
+        return $section === 'quran-reciters'
+            ? json_decode(file_get_contents(resource_path('haq-admin/quran-reciters.json')), true, 512, JSON_THROW_ON_ERROR)
+            : (self::CATALOG_DEFAULTS[$section] ?? []);
     }
 
     public function save(string $section, array $record, int $revision): array
@@ -105,6 +145,9 @@ final class AppManagedContent
             $state['revision']++;
             if (str_starts_with($section, 'adhkar-')) {
                 $state['draft']['adhkar']['version'] = 'admin-'.$state['revision'];
+                if (array_key_exists('published', $record)) {
+                    $state['draft']['adhkar']['editorial_visibility'] = true;
+                }
             }
             $state['reviewed_revision'] = null;
             abort_if(strlen(json_encode($state['draft'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) > 2 * 1024 * 1024, 422, 'تجاوز إصدار المحتوى الحجم المدعوم');
@@ -117,22 +160,43 @@ final class AppManagedContent
     {
         $base = ['id' => ['required', 'string', 'max:96', 'regex:/^[a-z0-9][a-z0-9:_-]*$/D']];
         $rules = match ($section) {
-            'tafsirs' => ['id' => ['required', Rule::in(['91', '15', '14', '90'])], 'title' => 'required|string|max:200', 'published' => 'required|boolean'],
+            'tafsirs' => ['id' => ['required', Rule::in(['-1', '16', '91', '15', '14', '90'])], 'title' => 'required|string|max:200',
+                'published' => 'required|boolean', 'position' => 'nullable|integer|min:1|max:6'],
             'sakinah' => ['id' => ['required', Rule::in(['calm', 'peace', 'gratitude', 'repentance', 'trust'])],
                 'name' => 'required|string|max:100', 'tagline' => 'required|string|max:500', 'dhikr' => 'present|array|max:30', 'dhikr.*' => 'string|max:2000',
-                'verses' => 'required|array|min:1|max:30', 'verses.*' => 'string', 'closing_dua' => 'required|string|max:5000', 'closing_source' => 'required|string|max:1500'],
+                'verses' => 'required|array|min:1|max:30', 'verses.*' => 'string', 'closing_dua' => 'required|string|max:5000', 'closing_source' => 'required|string|max:1500',
+                'published' => 'sometimes|boolean', 'position' => 'nullable|integer|min:1|max:5'],
             'daily' => ['date' => 'required|date_format:Y-m-d', 'verse_key' => 'required|string', 'published' => 'required|boolean'],
             'audio' => ['title' => 'required|string|max:200', 'type' => 'required|in:adhan,reminder,dhikr,adhkar_recitation,recitation,religious',
                 'url' => 'required|url:https|max:2000', 'source' => 'required|string|max:500', 'source_url' => 'required|url:https|max:2000', 'published' => 'required|boolean',
+                'quran_selectable' => 'sometimes|boolean', 'position' => 'nullable|integer|min:1|max:1000',
                 'surahs' => 'sometimes|array|max:114', 'surahs.*' => 'integer|min:1|max:114|distinct'],
             'adhkar-groups' => ['title' => 'required|string|max:200', 'icon' => 'required|string|max:40',
+                'published' => 'sometimes|boolean',
                 'position' => 'nullable|integer|min:1|max:1000',
                 'item_ids' => 'required|array|min:1|max:1000', 'item_ids.*' => ['required', 'distinct', Rule::in(array_column($document['adhkar']['items'], 'id'))]],
             'adhkar-items' => ['title' => 'required|string|max:200', 'text' => 'required|string|max:30000', 'target' => 'required|integer|min:1|max:1000000',
+                'published' => 'sometimes|boolean',
                 'source' => 'required|string|max:1500', 'source_url' => 'required|url:https|max:2000',
                 'audio_url' => ['nullable', 'regex:~^https://www\.hisnmuslim\.com/audio/ar/[0-9]+\.mp3$~']],
+            'quran-reciters' => ['published' => 'required|boolean', 'position' => 'nullable|integer|min:1|max:1000'],
+            'smart-reminders' => ['published' => 'required|boolean', 'item_ids' => 'present|array|max:1000',
+                'item_ids.*' => ['required', 'distinct', Rule::in(array_column($document['adhkar']['items'], 'id'))]],
+            'calendar-policy' => ['published' => 'required|boolean', 'hijri_enabled' => 'required|boolean', 'hijri' => 'required|integer|between:-3,3',
+                ...array_fill_keys(['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'], 'required|integer|between:-30,30')],
         };
+        if (in_array($section, ['quran-reciters', 'smart-reminders', 'calendar-policy'], true)) {
+            abort_unless($existing, 404);
+        }
         $data = Validator::make($input, array_replace($base, $rules))->validate();
+        foreach (['published', 'hijri_enabled', 'quran_selectable'] as $flag) {
+            if (isset($data[$flag])) { $data[$flag] = (bool) $data[$flag]; }
+        }
+        if ($section === 'calendar-policy') {
+            foreach (['hijri', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as $key) {
+                $data[$key] = (int) $data[$key];
+            }
+        }
         $verses = array_column(app(\App\Services\Quran\QuranCatalog::class)->dataset()['verses'], null, 'key');
         if ($section === 'sakinah') {
             abort_if(array_diff($data['verses'], array_keys($verses)), 422, 'آيات غير معروفة');
@@ -216,8 +280,14 @@ final class AppManagedContent
             $keys = $this->collection($section);
             if (count($keys) === 1) { $state['published'][$keys[0]] = $rows; }
             else { $state['published'][$keys[0]][$keys[1]] = $rows; }
+            $this->validateReciters($state['published']);
             $state['revision']++;
-            if (str_starts_with($section, 'adhkar-')) { $state['published']['adhkar']['version'] = 'admin-'.$state['revision']; }
+            if (str_starts_with($section, 'adhkar-')) {
+                $state['published']['adhkar']['version'] = 'admin-'.$state['revision'];
+                if (array_key_exists('published', $record)) {
+                    $state['published']['adhkar']['editorial_visibility'] = true;
+                }
+            }
             $state['published_revision'] = $state['revision'];
             $state['reviewed_revision'] = null;
             return $state;
@@ -228,10 +298,23 @@ final class AppManagedContent
     {
         return $this->change($revision, function ($state) {
             abort_unless($state['reviewed_revision'] === $state['revision'], 422, 'راجع آخر تعديلات المحتوى قبل نشره');
+            $this->validateReciters($state['draft']);
             $state['published'] = $state['draft'];
             $state['published_revision'] = $state['revision'];
 
             return $state;
         });
+    }
+
+    private function validateReciters(array $document): void
+    {
+        if (! isset($document['quran-reciters'])) {
+            return;
+        }
+        foreach (['chapter', 'verse'] as $type) {
+            abort_unless(collect($document['quran-reciters'])->contains(
+                fn ($row) => $row['type'] === $type && $row['published'],
+            ), 422, 'أبقِ قارئًا واحدًا على الأقل لكل من السور والآيات.');
+        }
     }
 }
