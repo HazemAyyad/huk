@@ -12,6 +12,11 @@
                     <i class="fas fa-book-open mr-2"></i> الأدعية والمحتوى الديني
                 </a>
             </li></ul>
+            <ul class="side short"><li class="side-item">
+                <a href="{{ route('admin.articles.index') }}" class="side-item">
+                    <i class="fas fa-newspaper mr-2"></i> مقالات ومعلومات
+                </a>
+            </li></ul>
         @endif
         <ul class="side a-collapse short">
             <a class="ul-text">

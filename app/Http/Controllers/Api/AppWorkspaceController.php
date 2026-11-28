@@ -21,13 +21,13 @@ final class AppWorkspaceController extends Controller
         'circles' => 'community.manage', 'entries' => 'community.moderate', 'reports' => 'community.moderate',
         'library' => 'library.manage', 'categories' => 'library.manage', 'moods' => 'library.manage', 'ramadan' => 'library.manage',
         'adhkar-items' => 'catalogs.manage', 'adhkar-groups' => 'catalogs.manage', 'sakinah' => 'catalogs.manage',
-        'daily' => 'catalogs.manage', 'audio' => 'catalogs.manage',
+        'daily' => 'catalogs.manage', 'audio' => 'catalogs.manage', 'articles' => 'catalogs.manage',
         'tafsirs' => 'catalogs.manage', 'quran-reciters' => 'catalogs.manage',
         'smart-reminders' => 'catalogs.manage', 'calendar-policy' => 'catalogs.manage',
         'accounts' => 'accounts.manage', 'push' => 'services.manage', 'assistant' => 'services.manage',
         'subscriptions' => 'services.manage', 'health' => 'services.manage', 'service-settings' => 'services.manage',
     ];
-    private const ORDERED = ['adhkar-groups', 'quran-reciters', 'audio', 'sakinah', 'tafsirs'];
+    private const ORDERED = ['adhkar-groups', 'quran-reciters', 'audio', 'sakinah', 'tafsirs', 'articles'];
 
     private const TABLES = ['messages' => 'religious_publications', 'stories' => 'religious_publications', 'schedule' => 'religious_publications',
         'circles' => 'religious_circles', 'entries' => 'religious_community_entries', 'reports' => 'religious_community_reports'];

@@ -21,6 +21,12 @@ final class AppAdminSchema
         $id = $f('id', 'معرّف ثابت', 'id');
 
         return match ($section) {
+            'articles' => [$id, $f('title', 'العنوان'), $select('kind', 'نوع المحتوى', $pairs(['مقالة' => 'article', 'معلومة' => 'information'])),
+                $f('summary', 'ملخص المقال', 'multiline'), $f('body', 'النص الكامل (افصل الفقرات بسطر فارغ)', 'multiline'),
+                $f('author', 'الكاتب'), $f('category', 'التصنيف'),
+                $select('image', 'صورة الغلاف', $pairs(['المسجد' => 'mosque', 'الفانوس' => 'lantern', 'القراءة' => 'reading', 'الفجر' => 'dawn'])),
+                $f('image_url', 'رابط صورة غلاف بديلة (HTTPS، اختياري)'), $f('source', 'المصدر (اختياري)'), $f('source_url', 'رابط المصدر (اختياري)'),
+                $f('is_demo', 'محتوى تجريبي', 'bool'), $f('position', 'ترتيب الظهور', 'number'), $publish],
             'tafsirs' => [$id, $f('title', 'اسم مصدر التفسير'), $publish, $f('position', 'ترتيب مصدر التفسير', 'number')],
             'messages', 'stories' => [$f('title', 'العنوان'), $select('kind', 'نوع المنشور', $pairs(['قرآن' => 'quran', 'حديث' => 'hadith', 'دعاء' => 'dua', 'ذكر' => 'dhikr', 'تسبيح' => 'tasbih', 'فيديو' => 'video', 'رابط' => 'link'])),
                 $select('content_id', 'مادة موثقة من المكتبة', $items), $f('body', 'وصف للفيديو أو الرابط', 'multiline'), $f('youtube_id', 'معرّف فيديو YouTube'), $f('link', 'رابط خارجي'), $f('media', 'صورة أو فيديو', 'media'), $f('clear_media', 'إزالة الوسائط الحالية', 'bool'),

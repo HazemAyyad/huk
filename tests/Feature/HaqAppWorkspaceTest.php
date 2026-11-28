@@ -17,6 +17,98 @@ use Tests\TestCase;
 
 final class HaqAppWorkspaceTest extends TestCase
 {
+    public function test_home_articles_are_editable_reviewed_ordered_and_hidden_in_the_public_snapshot(): void
+    {
+        [$token] = $this->admin();
+        $this->withToken($token);
+        $managed = app(AppManagedContent::class);
+        $initial = $this->getJson($this->url('articles'))->assertOk()->json('data');
+        $this->assertCount(6, $initial['items']);
+        $this->assertTrue($initial['can_create']);
+        $this->assertContains('body', array_column($initial['fields'], 'key'));
+        $row = $initial['items'][1];
+        $row['title'] = 'مقال معدل من الإدارة';
+        $row['position'] = 1;
+        $this->postJson($this->url('articles'), ['record' => $row, 'revision' => 0])->assertOk();
+        $this->assertNotSame($row['title'], $managed->published()['articles'][0]['title']);
+        $this->postJson($this->url('articles'), ['record' => $row, 'revision' => 0])->assertConflict();
+        $action = $this->url('articles/'.$row['id'].'/action');
+        $this->postJson($action, ['action' => 'publish_record', 'revision' => 1])->assertUnprocessable();
+        $this->postJson($action, ['action' => 'review_record', 'revision' => 1])->assertOk();
+        $this->postJson($action, ['action' => 'publish_record', 'revision' => 1])->assertOk();
+        $response = $this->getJson('/api/v2/app-content/managed')->assertOk();
+        $snapshot = json_decode($response->json('data.payload'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($row['id'], $snapshot['articles'][0]['id']);
+        $this->assertSame($row['title'], $snapshot['articles'][0]['title']);
+        $this->assertSame(hash('sha256', $response->json('data.payload')), $response->json('data.sha256'));
+
+        $this->postJson($this->url('articles'), ['record' => [...$row, 'published' => false], 'revision' => 2])->assertOk();
+        $this->postJson($action, ['action' => 'review_record', 'revision' => 3])->assertOk();
+        $this->postJson($action, ['action' => 'publish_record', 'revision' => 3])->assertOk();
+        $hidden = $this->getJson('/api/v2/app-content/managed', ['If-None-Match' => $response->headers->get('ETag')])->assertOk();
+        $this->assertNotContains($row['id'], array_column(json_decode($hidden->json('data.payload'), true)['articles'], 'id'));
+        $this->assertCount(6, $managed->state()['draft']['articles']);
+        $this->getJson($this->url('articles').'?q='.urlencode($row['title']))->assertOk()->assertJsonCount(1, 'data.items');
+    }
+
+    public function test_article_editors_cannot_publish_and_invalid_articles_do_not_change_content(): void
+    {
+        [$token] = $this->admin(['admin.enter', 'catalogs.manage']);
+        $this->withToken($token);
+        $row = $this->getJson($this->url('articles'))->assertOk()->json('data.items.0');
+        foreach ([['body' => ''], ['image_url' => 'javascript:alert(1)'], ['source_url' => 'https://user:secret@example.test/'], ['kind' => 'unknown']] as $invalid) {
+            $this->postJson($this->url('articles'), ['record' => [...$row, ...$invalid], 'revision' => 0])->assertUnprocessable();
+        }
+        $this->postJson($this->url('articles/'.$row['id'].'/action'), ['action' => 'publish_record', 'revision' => 0])->assertForbidden();
+        $this->postJson($this->url('articles'), ['record' => [...$row, 'id' => 'new-article', 'published' => false], 'revision' => 0])->assertOk();
+        $this->assertCount(7, app(AppManagedContent::class)->state()['draft']['articles']);
+        $this->assertCount(6, app(AppManagedContent::class)->published()['articles']);
+    }
+
+    public function test_existing_managed_files_receive_demo_articles_without_replacing_other_content(): void
+    {
+        $managed = app(AppManagedContent::class);
+        $state = $managed->state();
+        unset($state['draft']['articles'], $state['published']['articles']);
+        $state['revision'] = 7;
+        $state['draft']['daily'] = [['id' => 'preserved']];
+        file_put_contents($managed->path(), json_encode($state));
+        $current = $managed->state();
+        $this->assertCount(6, $current['draft']['articles']);
+        $this->assertCount(6, $current['published']['articles']);
+        $this->assertSame(7, $current['revision']);
+        $this->assertSame([['id' => 'preserved']], $current['draft']['daily']);
+        $current['draft']['articles'] = $current['published']['articles'] = [];
+        file_put_contents($managed->path(), json_encode($current));
+        $this->assertSame([], $managed->state()['published']['articles']);
+    }
+
+    public function test_web_article_management_uses_the_same_content_and_requires_a_superadmin(): void
+    {
+        $this->withoutMiddleware([\Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
+            \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class]);
+        [, $account] = $this->admin();
+        $staff = User::findOrFail($account->user_id);
+        $this->actingAs($staff, 'web');
+        $this->get(route('admin.articles.index'))->assertOk()->assertSee('الاستعداد لصلاة الجماعة');
+        $this->get(route('admin.articles.create'))->assertOk()->assertSee('إضافة مقال أو معلومة');
+        $row = app(AppManagedContent::class)->state()['draft']['articles'][0];
+        $this->get(route('admin.articles.edit', $row['id']))->assertOk()->assertSee($row['body']);
+        $this->post(route('admin.articles.save'), ['record' => [...$row, 'title' => 'مقال من لوحة الويب'], 'revision' => 0])->assertRedirect(route('admin.articles.index'));
+        $this->assertSame('مقال من لوحة الويب', app(AppManagedContent::class)->state()['draft']['articles'][0]['title']);
+        foreach (['review', 'publish'] as $action) {
+            $this->post(route('admin.articles.action', $row['id']), ['action' => $action, 'revision' => 1])->assertRedirect();
+        }
+        $this->assertSame('مقال من لوحة الويب', app(AppManagedContent::class)->published()['articles'][0]['title']);
+        DB::table('role_user')->where('user_id', $staff->id)->delete();
+        $staff->unsetRelation('roles');
+        $revision = app(AppManagedContent::class)->state()['revision'];
+        // The existing web role middleware redirects unauthorized staff.
+        $this->get(route('admin.articles.index'))->assertRedirect();
+        $this->post(route('admin.articles.save'), ['record' => $row, 'revision' => $revision])->assertRedirect();
+        $this->assertSame($revision, app(AppManagedContent::class)->state()['revision']);
+    }
+
     public function test_audio_upload_requires_global_catalog_edit_permission(): void
     {
         Storage::fake('public');

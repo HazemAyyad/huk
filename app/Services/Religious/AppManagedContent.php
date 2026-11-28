@@ -23,6 +23,7 @@ final class AppManagedContent
     {
         $seed = json_decode(file_get_contents(resource_path('haq-admin/managed.json')), true, 512, JSON_THROW_ON_ERROR);
         $seed['adhkar'] = json_decode(file_get_contents(resource_path('religious/adhkar.json')), true, 512, JSON_THROW_ON_ERROR);
+        $seed['articles'] = $this->defaults('articles');
 
         return $seed;
     }
@@ -36,7 +37,13 @@ final class AppManagedContent
             return ['revision' => 0, 'reviewed_revision' => null, 'draft' => $seed, 'published' => $seed];
         }
 
-        return json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        $state = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        // Add the new collection to older snapshots without replacing existing content.
+        foreach (['draft', 'published'] as $snapshot) {
+            $state[$snapshot]['articles'] ??= $this->defaults('articles');
+        }
+
+        return $state;
     }
 
     public function published(): array
@@ -56,6 +63,7 @@ final class AppManagedContent
         }
         $document['adhkar']['items'] = $items;
         $document['adhkar']['groups'] = $groups;
+        $document['articles'] = array_values(array_filter($document['articles'] ?? [], fn ($row) => $row['published'] ?? false));
 
         return $document;
     }
@@ -95,7 +103,7 @@ final class AppManagedContent
     {
         return match ($section) {
             'adhkar-items' => ['adhkar', 'items'], 'adhkar-groups' => ['adhkar', 'groups'],
-            'sakinah', 'daily', 'audio', 'tafsirs', 'quran-reciters', 'smart-reminders', 'calendar-policy' => [$section],
+            'sakinah', 'daily', 'audio', 'tafsirs', 'quran-reciters', 'smart-reminders', 'calendar-policy', 'articles' => [$section],
             default => abort(404),
         };
     }
@@ -120,6 +128,10 @@ final class AppManagedContent
 
     private function defaults(string $section): array
     {
+        if ($section === 'articles') {
+            return json_decode(file_get_contents(resource_path('haq-admin/articles.json')), true, 512, JSON_THROW_ON_ERROR);
+        }
+
         return $section === 'quran-reciters'
             ? json_decode(file_get_contents(resource_path('haq-admin/quran-reciters.json')), true, 512, JSON_THROW_ON_ERROR)
             : (self::CATALOG_DEFAULTS[$section] ?? []);
@@ -160,6 +172,13 @@ final class AppManagedContent
     {
         $base = ['id' => ['required', 'string', 'max:96', 'regex:/^[a-z0-9][a-z0-9:_-]*$/D']];
         $rules = match ($section) {
+            'articles' => ['title' => 'required|string|max:200', 'kind' => 'required|in:article,information',
+                'summary' => 'required|string|max:600', 'body' => 'required|string|max:30000',
+                'author' => 'required|string|max:150', 'category' => 'required|string|max:100',
+                'image' => ['required', Rule::in(['mosque', 'lantern', 'reading', 'dawn'])],
+                'image_url' => 'nullable|url:https|max:2000', 'source' => 'nullable|string|max:500',
+                'source_url' => 'nullable|url:https|max:2000', 'is_demo' => 'required|boolean',
+                'published' => 'required|boolean', 'position' => 'nullable|integer|min:1|max:1000'],
             'tafsirs' => ['id' => ['required', Rule::in(['-1', '16', '91', '15', '14', '90'])], 'title' => 'required|string|max:200',
                 'published' => 'required|boolean', 'position' => 'nullable|integer|min:1|max:6'],
             'sakinah' => ['id' => ['required', Rule::in(['calm', 'peace', 'gratitude', 'repentance', 'trust'])],
@@ -189,8 +208,13 @@ final class AppManagedContent
             abort_unless($existing, 404);
         }
         $data = Validator::make($input, array_replace($base, $rules))->validate();
-        foreach (['published', 'hijri_enabled', 'quran_selectable'] as $flag) {
+        foreach (['published', 'hijri_enabled', 'quran_selectable', 'is_demo'] as $flag) {
             if (isset($data[$flag])) { $data[$flag] = (bool) $data[$flag]; }
+        }
+        if ($section === 'articles') {
+            foreach (['image_url', 'source_url'] as $key) {
+                abort_if(! empty($data[$key]) && parse_url($data[$key], PHP_URL_USER) !== null, 422, 'الرابط لا يقبل بيانات دخول');
+            }
         }
         if ($section === 'calendar-policy') {
             foreach (['hijri', 'fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as $key) {
