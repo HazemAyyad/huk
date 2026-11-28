@@ -53,6 +53,19 @@ final class ReligiousFacebookPhotoTest extends TestCase
         ]);
     }
 
+    public function test_facebook_can_register_and_return_without_a_public_username(): void
+    {
+        $this->graph();
+        $result = $this->postJson('/api/v1/religious/account/facebook', ['access_token' => 'test-token'])
+            ->assertOk()->assertJsonPath('data.account.username', null)
+            ->assertJsonPath('data.account.name', 'قارئ')
+            ->assertJsonPath('data.account.password_enabled', false);
+        $id = $result->json('data.account.id');
+        $this->postJson('/api/v1/religious/account/facebook', ['access_token' => 'test-token'])
+            ->assertOk()->assertJsonPath('data.account.id', $id)->assertJsonPath('data.account.username', null);
+        $this->assertSame(1, ReligiousAccount::count());
+    }
+
     public function test_classic_login_requires_matching_app_subject_and_nonexpired_token(): void
     {
         foreach ([['is_valid' => false], ['app_id' => 'wrong-app'], ['expires_at' => time() - 1], ['user_id' => '43']] as $invalid) {

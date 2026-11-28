@@ -65,9 +65,9 @@ final class ReligiousIdentityController extends Controller
             if (ReligiousAccount::where('email', $email)->exists()) {
                 throw ValidationException::withMessages(['email' => 'البريد مرتبط بحساب قائم؛ ادخل بكلمة المرور ثم اربط Google من إعدادات الحساب']);
             }
-            $username = $this->username($request);
+            $username = $request->filled('username') ? $this->username($request) : [];
             $user = DB::transaction(function () use ($claims, $email, $username) {
-                $account = new ReligiousAccount([...$username, 'name' => mb_substr($claims['name'] ?? $username['username'], 0, 100), 'email' => $email, 'password' => Str::random(64)]);
+                $account = new ReligiousAccount([...$username, 'name' => mb_substr($claims['name'] ?? 'مستخدم حق', 0, 100), 'email' => $email, 'password' => Str::random(64)]);
                 $account->google_subject = $claims['sub'];
                 $account->password_enabled = false;
                 $account->save();
@@ -143,9 +143,9 @@ final class ReligiousIdentityController extends Controller
             if (ReligiousAccount::where('email', $claims['email'])->exists()) {
                 throw ValidationException::withMessages(['email' => 'البريد مرتبط بحساب قائم؛ ادخل إليه ثم اربط Facebook من إعدادات الحساب']);
             }
-            $username = $this->username($request);
+            $username = $request->filled('username') ? $this->username($request) : [];
             $user = DB::transaction(function () use ($claims, $username) {
-                $account = new ReligiousAccount([...$username, 'name' => $claims['name'] ?: $username['username'],
+                $account = new ReligiousAccount([...$username, 'name' => mb_substr($claims['name'] ?: 'مستخدم حق', 0, 100),
                     'email' => $claims['email'], 'password' => Str::random(64)]);
                 $account->facebook_subject = $claims['sub'];
                 $account->password_enabled = false;

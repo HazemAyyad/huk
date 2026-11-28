@@ -70,7 +70,7 @@ final class ReligiousAccountIdentityTest extends TestCase
 
     public function test_google_creates_only_a_religious_account_and_username_is_normalized_unique(): void
     {
-        $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt()])->assertUnprocessable();
+        $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt(), 'username' => 'bad'])->assertUnprocessable();
         $result = $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt(), 'username' => 'HazemAyad'])
             ->assertOk()->assertJsonPath('data.account.username', 'hazemayad')->assertJsonPath('data.account.password_enabled', false);
         $this->assertFalse(Schema::hasTable('users'));
@@ -79,6 +79,19 @@ final class ReligiousAccountIdentityTest extends TestCase
         $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt()])->assertOk();
         $this->assertSame(1, ReligiousAccount::count());
         $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt(['sub' => 'other', 'email' => 'other@example.test']), 'username' => 'HAZEMAYAD'])->assertUnprocessable();
+    }
+
+    public function test_google_can_register_and_return_without_a_public_username(): void
+    {
+        $result = $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt()])
+            ->assertOk()->assertJsonPath('data.account.username', null)
+            ->assertJsonPath('data.account.name', 'قارئ Google')
+            ->assertJsonPath('data.account.password_enabled', false);
+        $id = $result->json('data.account.id');
+        $this->postJson('/api/v1/religious/account/google', ['id_token' => $this->jwt()])
+            ->assertOk()->assertJsonPath('data.account.id', $id)->assertJsonPath('data.account.username', null);
+        $this->assertSame(1, ReligiousAccount::count());
+        $this->assertFalse(Schema::hasTable('users'));
     }
 
     public function test_matching_email_cannot_auto_link_and_authenticated_link_checks_email(): void
