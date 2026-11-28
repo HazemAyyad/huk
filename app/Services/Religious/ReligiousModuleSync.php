@@ -139,7 +139,7 @@ final class ReligiousModuleSync
                 ...(isset($value['epoch']) ? ['epoch' => $this->uuid($value['epoch'])] : []),
                 ...(array_key_exists('icon', $value) ? ['icon' => $this->habitIcon($value['icon'])] : [])];
         }
-        $extra = array_intersect(['epoch', 'archived', 'reminder_minutes'], array_keys($value));
+        $extra = array_intersect(['epoch', 'archived', 'reminder_minutes', 'pages_per_day', 'plan_anchor_page', 'reminder_weekdays', 'reminder_overlay'], array_keys($value));
         $this->fields($value, ['id', 'title', 'start_date', 'end_date', 'first_page', 'last_page', ...$extra]);
         if (array_key_exists('epoch', $value)) {
             $this->uuid($value['epoch']);
@@ -148,12 +148,25 @@ final class ReligiousModuleSync
         $end = $this->date($value['end_date']);
         $this->require($end >= $start);
         $first = $this->number($value['first_page'], 1, 604);
+        $last = $this->number($value['last_page'], $first, 604);
+        if (array_key_exists('reminder_weekdays', $value)) {
+            $weekdays = $value['reminder_weekdays'];
+            $this->require(is_array($weekdays) && array_is_list($weekdays) && count($weekdays) >= 1 && count($weekdays) <= 7);
+            foreach ($weekdays as $weekday) {
+                $this->number($weekday, 1, 7);
+            }
+            $this->require(count(array_unique($weekdays)) === count($weekdays));
+        }
 
         return ['id' => $id, 'title' => $this->text($value['title'], 160), 'start_date' => $start, 'end_date' => $end,
-            'first_page' => $first, 'last_page' => $this->number($value['last_page'], $first, 604),
+            'first_page' => $first, 'last_page' => $last,
             ...(isset($value['epoch']) ? ['epoch' => $this->uuid($value['epoch'])] : []),
             ...(array_key_exists('archived', $value) ? ['archived' => $this->boolean($value['archived'])] : []),
-            ...(array_key_exists('reminder_minutes', $value) ? ['reminder_minutes' => $this->number($value['reminder_minutes'], 0, 1439)] : [])];
+            ...(array_key_exists('reminder_minutes', $value) ? ['reminder_minutes' => $this->number($value['reminder_minutes'], 0, 1439)] : []),
+            ...(array_key_exists('pages_per_day', $value) ? ['pages_per_day' => $this->number($value['pages_per_day'], 1, 604)] : []),
+            ...(array_key_exists('plan_anchor_page', $value) ? ['plan_anchor_page' => $this->number($value['plan_anchor_page'], $first, $last)] : []),
+            ...(array_key_exists('reminder_weekdays', $value) ? ['reminder_weekdays' => $weekdays] : []),
+            ...(array_key_exists('reminder_overlay', $value) ? ['reminder_overlay' => $this->boolean($value['reminder_overlay'])] : [])];
     }
 
     private function habitIcon(mixed $value): string

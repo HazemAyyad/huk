@@ -114,14 +114,19 @@ final class ReligiousModuleTest extends TestCase
             $this->assertSame($legacy, $first['entities']->{$op['key']}['value']);
             $extra = $kind === 'habit'
                 ? ['epoch' => (string) Str::uuid(), 'icon' => 'book']
-                : ['epoch' => (string) Str::uuid(), 'archived' => false, 'reminder_minutes' => 1245];
+                : ['epoch' => (string) Str::uuid(), 'archived' => false, 'reminder_minutes' => 1245,
+                    'pages_per_day' => 20, 'plan_anchor_page' => 51, 'reminder_weekdays' => [1, 3, 7], 'reminder_overlay' => true];
             $updated = [...$op, 'id' => (string) Str::uuid(), 'base_revision' => $revision, 'value' => [...$legacy, ...$extra]];
             $result = $this->sync->personal($this->owner, [$updated]);
             $this->assertEquals($updated['value'], $result['entities']->{$op['key']}['value']);
             $this->assertSame($result['revision'], $this->sync->personal($this->owner, [$op])['revision']);
             $invalids = $kind === 'habit'
                 ? [['icon' => 'invented'], ['epoch' => null], ['weekdays' => []], ['weekdays' => [1, 1]]]
-                : [['reminder_minutes' => 1440], ['reminder_minutes' => '1245'], ['archived' => 'false'], ['epoch' => null]];
+                : [['reminder_minutes' => 1440], ['reminder_minutes' => '1245'], ['archived' => 'false'], ['epoch' => null],
+                    ['pages_per_day' => 0], ['pages_per_day' => 605], ['pages_per_day' => '20'],
+                    ['plan_anchor_page' => 605], ['plan_anchor_page' => 0],
+                    ['reminder_weekdays' => []], ['reminder_weekdays' => [1, 1]], ['reminder_weekdays' => [8]],
+                    ['reminder_weekdays' => ['1']], ['reminder_overlay' => 'true']];
             foreach ($invalids as $invalid) {
                 try {
                     $this->sync->entity($op['key'], [...$updated['value'], ...$invalid]);
