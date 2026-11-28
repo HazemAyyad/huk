@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ReligiousAccount;
-use App\Services\Religious\GoogleIdentity;
 use App\Services\Religious\FacebookIdentity;
+use App\Services\Religious\GoogleIdentity;
 use App\Services\Religious\SocialProfilePhoto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +47,7 @@ final class ReligiousIdentityController extends Controller
     public function profile(Request $request)
     {
         $user = $request->user();
-        $data = $this->username($request, $user->id);
+        $data = $request->has('username') ? $this->username($request, $user->id) : [];
         if ($request->has('name')) {
             $data += $request->validate(['name' => 'required|string|max:100']);
         }

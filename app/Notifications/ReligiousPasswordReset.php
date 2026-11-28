@@ -16,7 +16,10 @@ final class ReligiousPasswordReset extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)->subject('استعادة حساب حق')
+        return (new MailMessage)
+            ->mailer(config('religious_account.recovery_mailer'))
+            ->from(config('religious_account.recovery_from_address'), config('religious_account.recovery_from_name'))
+            ->subject('استعادة حساب حق')
             ->greeting('استعادة كلمة المرور')
             ->line('أدخل رمز الاستعادة التالي داخل تطبيق حق. تنتهي صلاحيته بعد 30 دقيقة.')
             ->line($this->token)

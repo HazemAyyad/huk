@@ -137,6 +137,29 @@ final class ReligiousAccountIdentityTest extends TestCase
         $this->postJson('/api/v1/religious/account/reset-password', $data)->assertUnprocessable();
     }
 
+    public function test_profile_name_can_change_without_requiring_or_replacing_a_public_username(): void
+    {
+        $owner = $this->owner();
+        $token = $owner->createToken('test', ['quran:sync'])->plainTextToken;
+        $this->withToken($token)->patchJson('/api/v1/religious/account/profile', ['name' => 'قارئ حق'])
+            ->assertOk()->assertJsonPath('data.name', 'قارئ حق')->assertJsonPath('data.username', null);
+        $owner->forceFill(['username' => 'existingreader'])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->patchJson('/api/v1/religious/account/profile', ['name' => 'اسم جديد'])
+            ->assertOk()->assertJsonPath('data.username', 'existingreader');
+    }
+
+    public function test_recovery_uses_its_configured_mailer_and_haq_sender_without_changing_other_mail(): void
+    {
+        config(['mail.default' => 'log', 'religious_account.recovery_mailer' => 'smtp',
+            'religious_account.recovery_from_address' => 'recovery@example.test', 'religious_account.recovery_from_name' => 'حق']);
+        $message = (new ReligiousPasswordReset('private-test-code'))->toMail($this->owner());
+        $this->assertSame('smtp', $message->mailer);
+        $this->assertSame(['recovery@example.test', 'حق'], $message->from);
+        $this->assertSame('log', config('mail.default'));
+        $this->assertContains('private-test-code', $message->introLines);
+    }
+
     public function test_expired_recovery_and_unconfigured_services_do_not_claim_success(): void
     {
         Notification::fake();
