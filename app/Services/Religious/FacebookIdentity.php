@@ -37,7 +37,8 @@ final class FacebookIdentity
                 }
 
                 return ['sub' => (string) $claims['sub'], 'name' => mb_substr($claims['name'] ?? '', 0, 100),
-                    'email' => filter_var($claims['email'] ?? '', FILTER_VALIDATE_EMAIL) ? mb_strtolower($claims['email']) : null];
+                    'email' => filter_var($claims['email'] ?? '', FILTER_VALIDATE_EMAIL) ? mb_strtolower($claims['email']) : null,
+                    'picture' => $claims['picture'] ?? null];
             }
             $debug = Http::connectTimeout(5)->timeout(12)->withOptions(['allow_redirects' => false])
                 ->withToken($app.'|'.$secret)->get($base.'/debug_token', ['input_token' => $token])->throw()->json('data');
@@ -49,14 +50,15 @@ final class FacebookIdentity
                 throw new \UnexpectedValueException('Invalid Facebook identity');
             }
             $profile = Http::connectTimeout(5)->timeout(12)->withOptions(['allow_redirects' => false])
-                ->withToken($token)->get($base.'/me', ['fields' => 'id,name,email',
+                ->withToken($token)->get($base.'/me', ['fields' => 'id,name,email,picture.type(large)',
                     'appsecret_proof' => hash_hmac('sha256', $token, $secret)])->throw()->json();
             if ((string) ($profile['id'] ?? '') !== $debug['user_id']) {
                 throw new \UnexpectedValueException('Facebook subject mismatch');
             }
 
             return ['sub' => $debug['user_id'], 'name' => mb_substr($profile['name'] ?? '', 0, 100),
-                'email' => filter_var($profile['email'] ?? '', FILTER_VALIDATE_EMAIL) ? mb_strtolower($profile['email']) : null];
+                'email' => filter_var($profile['email'] ?? '', FILTER_VALIDATE_EMAIL) ? mb_strtolower($profile['email']) : null,
+                'picture' => empty($profile['picture']['data']['is_silhouette']) ? ($profile['picture']['data']['url'] ?? null) : null];
         } catch (\Throwable) {
             // Never include upstream URLs, tokens or response bodies in errors.
             throw ValidationException::withMessages(['access_token' => 'تعذّر التحقق من هوية Facebook؛ أعد تسجيل الدخول']);

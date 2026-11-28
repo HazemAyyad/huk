@@ -66,6 +66,18 @@ final class ReligiousFacebookPhotoTest extends TestCase
         $this->assertSame(1, ReligiousAccount::count());
     }
 
+    public function test_facebook_login_imports_the_verified_profile_picture(): void
+    {
+        $url = 'https://platform-lookaside.fbsbx.com/platform/profilepic/';
+        $this->graph(profile: ['picture' => ['data' => ['url' => $url, 'is_silhouette' => false]]]);
+        Http::fake([$url => Http::response(UploadedFile::fake()->image('avatar.png', 100, 100)->getContent(), 200)]);
+        $this->postJson('/api/v1/religious/account/facebook', ['access_token' => 'test-token'])
+            ->assertOk()->assertJsonPath('data.account.name', 'قارئ');
+        $user = ReligiousAccount::firstOrFail();
+        $this->assertNotNull($user->profile_photo_path);
+        Storage::disk('public')->assertExists($user->profile_photo_path);
+    }
+
     public function test_classic_login_requires_matching_app_subject_and_nonexpired_token(): void
     {
         foreach ([['is_valid' => false], ['app_id' => 'wrong-app'], ['expires_at' => time() - 1], ['user_id' => '43']] as $invalid) {

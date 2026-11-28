@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ReligiousAccount;
 use App\Services\Religious\GoogleIdentity;
 use App\Services\Religious\FacebookIdentity;
+use App\Services\Religious\SocialProfilePhoto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -76,6 +77,8 @@ final class ReligiousIdentityController extends Controller
             });
         }
 
+        app(SocialProfilePhoto::class)->import($user, $claims['picture'] ?? null, 'google');
+
         return response()->json(['data' => ['account' => self::account($user),
             'token' => $user->createToken('religious-app', ['quran:sync'], now()->addDays(90))->plainTextToken]]);
     }
@@ -92,6 +95,8 @@ final class ReligiousIdentityController extends Controller
         }
         $user->google_subject = $claims['sub'];
         $user->save();
+
+        app(SocialProfilePhoto::class)->import($user, $claims['picture'] ?? null, 'google');
 
         return response()->json(['data' => self::account($user)]);
     }
@@ -155,6 +160,8 @@ final class ReligiousIdentityController extends Controller
             });
         }
 
+        app(SocialProfilePhoto::class)->import($user, $claims['picture'] ?? null, 'facebook');
+
         return response()->json(['data' => ['account' => self::account($user),
             'token' => $user->createToken('religious-app', ['quran:sync'], now()->addDays(90))->plainTextToken]]);
     }
@@ -172,6 +179,8 @@ final class ReligiousIdentityController extends Controller
         }
         $user->facebook_subject = $claims['sub'];
         $user->save();
+
+        app(SocialProfilePhoto::class)->import($user, $claims['picture'] ?? null, 'facebook');
 
         return response()->json(['data' => self::account($user)]);
     }
