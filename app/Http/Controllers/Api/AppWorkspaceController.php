@@ -78,6 +78,10 @@ final class AppWorkspaceController extends Controller
     public function index(Request $request, string $section)
     {
         $this->requireSection($request, $section);
+        if ($section === 'accounts') {
+            return response()->json(['data' => app(\App\Services\Religious\AppAccountDirectory::class)->listing($request)])
+                ->header('Cache-Control', 'no-store');
+        }
         $query = $request->validate(['q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:100000', 'status' => 'nullable|string|max:40']);
         $state = $this->managed->state();
         $catalog = $this->catalog->all();
@@ -149,18 +153,6 @@ final class AppWorkspaceController extends Controller
                 }
                 return $row;
             }, $data['items']);
-        } elseif ($section === 'accounts') {
-            $this->table('app_accounts');
-            $page = DB::table('app_accounts')->select('id', 'religious_account_id', 'active', 'association_enabled', 'religious_enabled', 'created_at')->orderByDesc('id')->paginate(30);
-            $data['items'] = $page->items();
-            $data['has_more'] = $page->hasMorePages();
-            foreach ($data['items'] as $item) {
-                $item->name = $item->religious_account_id
-                    ? DB::table('religious_accounts')->where('id', $item->religious_account_id)->value('name')
-                    : DB::table('app_accounts')->join('users', 'users.id', '=', 'app_accounts.user_id')->where('app_accounts.id', $item->id)->value('users.name');
-                $item->suspended = Schema::hasTable('religious_community_accounts') && $item->religious_account_id
-                    ? (bool) DB::table('religious_community_accounts')->where('account_id', $item->religious_account_id)->value('suspended') : false;
-            }
         } elseif ($section === 'push') {
             $this->table('religious_push_outbox');
             $page = DB::table('religious_push_outbox')->select('id', 'publication_id', 'status', 'attempts', 'created_at', 'updated_at')->orderByDesc('id')->paginate(30);
