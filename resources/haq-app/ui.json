@@ -1,4 +1,34 @@
 {
+  "account.support.title": {
+    "ar": "الدعم الفني",
+    "en": "Technical support",
+    "tr": "Teknik destek"
+  },
+  "account.support.description": {
+    "ar": "أرسل مشكلة أو استفسار وتابع رد فريق الدعم",
+    "en": "Report an issue or ask a question and follow support replies",
+    "tr": "Bir sorun bildirin veya soru sorun ve destek yanıtlarını takip edin"
+  },
+  "settings.blackMode": {
+    "en": "Dark",
+    "ar": "داكن",
+    "tr": "Koyu"
+  },
+  "settings.navyMode": {
+    "en": "Navy",
+    "ar": "كحلي",
+    "tr": "Lacivert"
+  },
+  "quran.segmentedDownloadInfo": {
+    "ar": "حجم الملف يظهر أثناء التنزيل. تُحفظ تلاوة السورة كاملة مرة واحدة لتشغيل آياتها دون اتصال، حتى عند تنزيل جزء من السورة.",
+    "en": "File size appears during download. The full surah is saved once for offline ayah playback, even when downloading part of a surah.",
+    "tr": "Dosya boyutu indirme sırasında görünür. Surenin bir bölümünü indirirken bile ayetleri çevrimdışı oynatmak için surenin tamamı bir kez kaydedilir."
+  },
+  "quran.recitation.everyayah:luhaydan.name": {
+    "ar": "محمد اللحيدان",
+    "en": "Muhammad Al-Luhaidan",
+    "tr": "Muhammed el-Luhaydan"
+  },
   "prayer.reminderSound.title": {
     "ar": "صوت التنبيه قبل الأذان",
     "en": "Before-adhan sound",
@@ -5148,6 +5178,16 @@
     "ar": "اضغط إيقاف لإنهاء الظهور فوق التطبيقات",
     "en": "Tap Stop to close floating reminders",
     "tr": "Kayan hatırlatıcıları kapatmak için Durdur'a dokunun"
+  },
+  "native.overlayRunningBody": {
+    "ar": "التذكيرات العائمة مفعّلة. يمكنك إيقافها من إعدادات تطبيق حق",
+    "en": "Floating reminders are active. You can stop them in Haq settings.",
+    "tr": "Yüzen hatırlatıcılar etkin. Haq ayarlarından durdurabilirsiniz."
+  },
+  "settings.overlayNotice.serviceInfo": {
+    "ar": "يبقى إشعار التشغيل صامتًا أثناء عمل التنبيهات العائمة. يمكنك إيقافها من داخل إعدادات حق وإدارة ظهور الإشعار من إعدادات قناته. لا يظهر الذكر فوق شاشة القفل.",
+    "en": "A silent service notice remains while floating reminders run. Stop reminders in Haq settings and manage notification visibility in its channel settings. Adhkar do not appear over the lock screen.",
+    "tr": "Yüzen hatırlatıcılar çalışırken sessiz bir hizmet bildirimi kalır. Hatırlatıcıları Haq ayarlarından durdurabilir, bildirimin görünürlüğünü kanal ayarlarından yönetebilirsiniz. Zikirler kilit ekranının üzerinde görünmez."
   },
   "native.previewTitle": {
     "ar": "معاينة تذكيرات حق",

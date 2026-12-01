@@ -17,6 +17,32 @@ use Tests\TestCase;
 
 final class HaqAppWorkspaceTest extends TestCase
 {
+    public function test_existing_reader_policies_receive_luhaidan_once_and_preserve_visibility_choices(): void
+    {
+        $managed = app(AppManagedContent::class);
+        $state = $managed->state();
+        $readers = array_slice($managed->records($state['draft'], 'quran-reciters'), 0, 2);
+        $readers[0]['published'] = false;
+        foreach (['draft', 'published'] as $snapshot) {
+            $state[$snapshot]['quran-reciters'] = $readers;
+        }
+        file_put_contents($managed->path(), json_encode($state));
+        $current = $managed->state();
+        foreach (['draft', 'published'] as $snapshot) {
+            $rows = $current[$snapshot]['quran-reciters'];
+            $this->assertSame($readers, array_slice($rows, 0, 2));
+            $this->assertSame('everyayah:luhaydan', $rows[2]['id']);
+            $this->assertTrue($rows[2]['published']);
+            $current[$snapshot]['quran-reciters'][2]['published'] = false;
+        }
+        file_put_contents($managed->path(), json_encode($current));
+        foreach (['draft', 'published'] as $snapshot) {
+            $rows = $managed->state()[$snapshot]['quran-reciters'];
+            $this->assertCount(3, $rows);
+            $this->assertFalse($rows[2]['published']);
+        }
+    }
+
     public function test_home_articles_are_editable_reviewed_ordered_and_hidden_in_the_public_snapshot(): void
     {
         [$token] = $this->admin();
