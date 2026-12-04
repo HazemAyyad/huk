@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 final class HaqAppWorkspaceTest extends TestCase
 {
-    public function test_existing_reader_policies_receive_luhaidan_once_and_preserve_visibility_choices(): void
+    public function test_existing_reader_policies_receive_new_sources_once_and_preserve_visibility_choices(): void
     {
         $managed = app(AppManagedContent::class);
         $state = $managed->state();
@@ -31,15 +31,18 @@ final class HaqAppWorkspaceTest extends TestCase
         foreach (['draft', 'published'] as $snapshot) {
             $rows = $current[$snapshot]['quran-reciters'];
             $this->assertSame($readers, array_slice($rows, 0, 2));
-            $this->assertSame('everyayah:luhaydan', $rows[2]['id']);
-            $this->assertTrue($rows[2]['published']);
-            $current[$snapshot]['quran-reciters'][2]['published'] = false;
+            $byId = array_column($rows, 'published', 'id');
+            foreach (['everyayah:luhaydan', 'ayah:naeem', 'quranicaudio:168'] as $id) {
+                $this->assertTrue($byId[$id]);
+            }
+            $this->assertCount(count($rows), $byId);
+            $index = array_search('ayah:naeem', array_column($rows, 'id'), true);
+            $current[$snapshot]['quran-reciters'][$index]['published'] = false;
         }
         file_put_contents($managed->path(), json_encode($current));
         foreach (['draft', 'published'] as $snapshot) {
             $rows = $managed->state()[$snapshot]['quran-reciters'];
-            $this->assertCount(3, $rows);
-            $this->assertFalse($rows[2]['published']);
+            $this->assertSame($current[$snapshot]['quran-reciters'], $rows);
         }
     }
 

@@ -38,16 +38,19 @@ final class AppManagedContent
         }
 
         $state = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-        // Add the new collection to older snapshots without replacing existing content.
+        $reciterAdditions = array_values(array_filter(
+            $this->defaults('quran-reciters'),
+            fn ($row) => $row['id'] === 'everyayah:luhaydan' || isset($row['catalog_release']),
+        ));
         foreach (['draft', 'published'] as $snapshot) {
             $state[$snapshot]['articles'] ??= $this->defaults('articles');
-            // Add the new verse reader while preserving editorial order and
-            // any explicit choice to hide an already registered reader.
-            if (isset($state[$snapshot]['quran-reciters']) &&
-                ! collect($state[$snapshot]['quran-reciters'])->contains('id', 'everyayah:luhaydan')
-            ) {
-                $state[$snapshot]['quran-reciters'][] = collect($this->defaults('quran-reciters'))
-                    ->firstWhere('id', 'everyayah:luhaydan');
+            if (isset($state[$snapshot]['quran-reciters'])) {
+                $known = array_fill_keys(array_column($state[$snapshot]['quran-reciters'], 'id'), true);
+                foreach ($reciterAdditions as $row) {
+                    if (! isset($known[$row['id']])) {
+                        $state[$snapshot]['quran-reciters'][] = $row;
+                    }
+                }
             }
         }
 
