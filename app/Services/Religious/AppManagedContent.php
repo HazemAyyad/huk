@@ -211,6 +211,7 @@ final class AppManagedContent
                 'audio_url' => ['nullable', 'regex:~^https://www\.hisnmuslim\.com/audio/ar/[0-9]+\.mp3$~']],
             'quran-reciters' => ['published' => 'required|boolean', 'position' => 'nullable|integer|min:1|max:1000'],
             'smart-reminders' => ['published' => 'required|boolean', 'item_ids' => 'present|array|max:1000',
+                'floating_snooze_minutes' => 'sometimes|nullable|integer|between:1,60',
                 'item_ids.*' => ['required', 'distinct', Rule::in(array_column($document['adhkar']['items'], 'id'))]],
             'calendar-policy' => ['published' => 'required|boolean', 'hijri_enabled' => 'required|boolean', 'hijri' => 'required|integer|between:-3,3',
                 ...array_fill_keys(['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'], 'required|integer|between:-30,30')],
@@ -225,6 +226,14 @@ final class AppManagedContent
         if ($section === 'articles') {
             foreach (['image_url', 'source_url'] as $key) {
                 abort_if(! empty($data[$key]) && parse_url($data[$key], PHP_URL_USER) !== null, 422, 'الرابط لا يقبل بيانات دخول');
+            }
+        }
+        if ($section === 'smart-reminders') {
+            if (! array_key_exists('floating_snooze_minutes', $data)) {
+                $data['floating_snooze_minutes'] = $existing['floating_snooze_minutes'] ?? null;
+            }
+            if ($data['floating_snooze_minutes'] !== null) {
+                $data['floating_snooze_minutes'] = (int) $data['floating_snooze_minutes'];
             }
         }
         if ($section === 'calendar-policy') {

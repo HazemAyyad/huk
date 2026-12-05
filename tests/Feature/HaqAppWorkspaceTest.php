@@ -387,7 +387,8 @@ final class HaqAppWorkspaceTest extends TestCase
         $this->postJson($this->url('quran-reciters'), ['record' => [...$rows[2], 'position' => 1], 'revision' => 2])->assertOk();
         $smart = $this->getJson($this->url('smart-reminders'))->assertOk()->json('data.items.0');
         $smart['item_ids'] = array_column(array_slice($original['adhkar']['items'], 0, 2), 'id');
-        $this->postJson($this->url('smart-reminders'), ['record' => [...$smart, 'published' => true], 'revision' => 3])->assertOk();
+        $this->postJson($this->url('smart-reminders'), ['record' => [...$smart, 'floating_snooze_minutes' => 61], 'revision' => 3])->assertUnprocessable();
+        $this->postJson($this->url('smart-reminders'), ['record' => [...$smart, 'floating_snooze_minutes' => 7], 'revision' => 3])->assertOk();
         $calendar = $this->getJson($this->url('calendar-policy'))->assertOk()->json('data.items.0');
         $this->postJson($this->url('calendar-policy'), ['record' => [...$calendar, 'published' => true, 'fajr' => -31], 'revision' => 4])->assertUnprocessable();
         $this->postJson($this->url('calendar-policy'), ['record' => [...$calendar, 'published' => true, 'hijri_enabled' => true, 'hijri' => -1, 'fajr' => 3], 'revision' => 4])->assertOk();
@@ -402,6 +403,8 @@ final class HaqAppWorkspaceTest extends TestCase
         $this->assertContains($item['id'], $managed->state()['published']['smart-reminders'][0]['item_ids']);
         $this->assertSame($rows[2]['id'], $public['quran-reciters'][0]['id']);
         $this->assertFalse(collect($public['quran-reciters'])->firstWhere('id', $rows[0]['id'])['published']);
+        $this->assertSame(7, $public['smart-reminders'][0]['floating_snooze_minutes']);
+        $this->assertFalse($public['smart-reminders'][0]['published']);
         $this->assertSame(-1, $public['calendar-policy'][0]['hijri']);
         $this->assertSame(3, $public['calendar-policy'][0]['fajr']);
         $this->getJson($url, ['If-None-Match' => $release->headers->get('ETag')])->assertStatus(304);

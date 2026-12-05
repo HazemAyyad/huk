@@ -45,6 +45,7 @@ final class AppAdminSchema
             'adhkar-groups' => [$id, $f('title', 'اسم المجموعة'), $f('icon', 'رمز المجموعة'), $f('position', 'ترتيب المجموعة', 'number'), $f('item_ids', 'الأذكار بالترتيب', 'multi', ['options' => $choices($managed['adhkar']['items'])]), $publish],
             'quran-reciters' => [$id, $publish, $f('position', 'الترتيب في قائمة القراء', 'number')],
             'smart-reminders' => [$id, $f('published', 'اعتماد القائمة العامة بدل اختيار المحتوى المحلي', 'bool'),
+                $f('floating_snooze_minutes', 'مدة تأجيل الأذكار العائمة (1 إلى 60 دقيقة، اختياري)', 'number'),
                 $f('item_ids', 'أذكار التنبيهات حسب ترتيب العرض', 'multi', ['options' => $choices($managed['adhkar']['items'])])],
             'calendar-policy' => [$id, $f('published', 'تطبيق التصحيحات العامة', 'bool'),
                 $f('hijri_enabled', 'اعتماد التصحيح الهجري العام', 'bool'),
