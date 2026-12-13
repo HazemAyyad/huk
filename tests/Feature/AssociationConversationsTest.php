@@ -10,6 +10,19 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationConversationsTest extends AssociationTestCase
 {
+    public function test_support_category_is_visible_and_routable_only_to_eligible_accounts(): void
+    {
+        $scope = $this->category();
+        [$staff] = $this->actor(['admin.enter', 'association.enter', 'association.support.view'], 'helper', false, [$scope]);
+        $owner = $this->owner($scope);
+        [$other] = $this->actor([], 'ordinary');
+        $category = DB::table('association_support_categories')->insertGetId(['name' => 'Help', 'staff_accounts' => json_encode([$staff->id]), 'active' => true]);
+        $this->withToken($this->personal($owner))->getJson('/api/v2/association/support/categories')->assertOk()->assertJsonPath('data.items.0.id', $category);
+        $this->withToken($this->personal($other))->getJson('/api/v2/association/support/categories')->assertOk()->assertJsonCount(0, 'data.items');
+        $this->postJson('/api/v2/association/support/start', ['category_id' => $category, 'subject' => 'Question', 'operation_id' => (string) Str::uuid()])->assertConflict();
+        $this->assertDatabaseCount('association_threads', 0);
+    }
+
     private function owner(int $category): AppAccount
     {
         $person = $this->beneficiary($category);

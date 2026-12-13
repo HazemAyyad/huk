@@ -47,11 +47,27 @@ final class AssociationSupportCategories
             return ['record' => $this->describe($new)];
         });
     }
-    public function portal(): array
+    public function eligibleStaff(object $category, AppAccount $owner): array
+    {
+        $person = $owner->user_id ? \App\Models\User::whereKey($owner->user_id)->value('telegram_user_id') : null;
+        $eligible = [];
+        foreach (json_decode($category->staff_accounts, true) as $id) {
+            $staff = AppAccount::find($id);
+            if (! $staff || $staff->is($owner) || ! $this->access->can($staff, 'support')) { continue; }
+            $grant = $this->access->require($staff, 'support');
+            if ($this->access->global($grant) || ($person && $this->access->beneficiaryQuery($grant)->where('telegram_users.id', $person)->exists())) {
+                $eligible[] = $staff->id;
+            }
+        }
+
+        return $eligible;
+    }
+
+    public function portal(AppAccount $owner): array
     {
         $items = [];
         foreach (DB::table('association_support_categories')->where('active', true)->orderBy('id')->cursor() as $row) {
-            $staff = array_filter(json_decode($row->staff_accounts, true), function ($id): bool { $account = AppAccount::find($id); return $account && $this->access->can($account, 'support'); });
+            $staff = $this->eligibleStaff($row, $owner);
             if ($staff) { $items[] = ['id' => $row->id, 'name' => $row->name, 'name_en' => $row->name_en]; }
         }
         return ['items' => $items];

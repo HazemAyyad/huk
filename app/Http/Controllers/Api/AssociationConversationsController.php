@@ -29,7 +29,7 @@ final class AssociationConversationsController extends Controller
     public function presence(Request $request, int $thread) { return response()->json(['data' => $this->conversations->presence($request->user(), $thread, $request->all())]); }
     public function action(Request $request, int $thread) { return response()->json(['data' => $this->conversations->action($request->user(), $thread, $request->all())]); }
     public function grant(Request $request) { return response()->json(['data' => $this->conversations->grant($request->user(), $request->all())]); }
-    public function supportCategories(\App\Services\Association\AssociationSupportCategories $categories) { return response()->json(['data' => $categories->portal()]); }
+    public function supportCategories(Request $request, \App\Services\Association\AssociationSupportCategories $categories) { return response()->json(['data' => $categories->portal($request->user())]); }
     public function peers(Request $request, AssociationAccess $access)
     {
         $data = $request->validate(['q' => 'nullable|string|max:120', 'page' => 'nullable|integer|min:1', 'module' => 'required|in:chat,support']);

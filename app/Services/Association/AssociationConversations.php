@@ -222,11 +222,7 @@ final class AssociationConversations
                 abort_if($existing && $existing->status === 'open', 409, 'one_active_support_ticket_allowed');
             }
             $category = DB::table('association_support_categories')->where('id', $data['category_id'])->where('active', true)->lockForUpdate()->first() ?? abort(404);
-            $staff = [];
-            foreach (json_decode($category->staff_accounts, true) as $peer) {
-                $identity = AppAccount::find($peer);
-                if ($identity && $identity->id !== $account->id && $this->access->can($identity, 'support')) { $staff[] = $identity->id; }
-            }
+            $staff = app(AssociationSupportCategories::class)->eligibleStaff($category, $account);
             abort_unless($staff, 409, 'support_category_has_no_active_staff');
             $id = DB::table('association_threads')->insertGetId(['kind' => 'support', 'subject' => $data['subject'], 'support_category_id' => $category->id,
                 'owner_account_id' => $account->id, 'created_by' => $account->id, 'status' => 'open', 'revision' => 1, 'created_at' => now(), 'updated_at' => now()]);
