@@ -19,8 +19,14 @@ final class AssociationProfileTest extends AssociationTestCase
     public function test_direct_edits_are_limited_and_staff_can_open_specific_fields_once(): void
     {
         [$owner, $person] = $this->owner($this->category());
+        DB::table('family_members')->insert([
+            ['telegram_user_id' => $person, 'full_name' => 'Linked child', 'relation' => 'child', 'national_id' => '871000001'],
+            ['telegram_user_id' => $this->beneficiary($this->category('Other'), '871000002'), 'full_name' => 'Other child', 'relation' => 'child', 'national_id' => '871000003'],
+        ]);
         $token = $this->personal($owner);
         $profile = $this->withToken($token)->getJson('/api/v2/association/profile')->assertOk()->json('data');
+        $this->assertSame([['full_name' => 'Linked child', 'relation' => 'child']], $profile['family']);
+        $this->assertSame(['Orphans'], $profile['categories']);
         $this->putJson('/api/v2/association/profile', ['operation_id' => (string) Str::uuid(), 'expected_revision' => $profile['_revision'], 'record' => ['full_name' => 'Unauthorized']])->assertUnprocessable();
         $profile = $this->putJson('/api/v2/association/profile', ['operation_id' => (string) Str::uuid(), 'expected_revision' => $profile['_revision'], 'record' => ['address' => 'New address']])->assertOk()->json('data');
         $this->assertSame('New address', $profile['record']['address']);

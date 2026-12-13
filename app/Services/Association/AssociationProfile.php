@@ -36,7 +36,17 @@ final class AssociationProfile
         $settings = $this->settings($person->id);
         $values = array_intersect_key($person->getAttributes(), array_flip(self::PUBLIC_FIELDS));
         $values['personal_photo'] = $settings?->personal_photo;
-        return ['record' => $values, 'id' => $person->id, 'access_code' => $person->access_code, 'qr_payload' => $person->national_id, 'fields' => $this->fields(),
+        $family = \App\Models\FamilyMember::where('telegram_user_id', $person->id)
+            ->orderBy('id')->get(['full_name', 'relation'])->toArray();
+        $ids = [$person->category_id];
+        if (\Illuminate\Support\Facades\Schema::hasTable('user_categories')) {
+            $ids = [...$ids, ...DB::table('user_categories')->where('telegram_user_id', $person->id)->pluck('category_id')];
+        }
+        $categories = \App\Models\Category::whereIn('id', array_filter($ids))->where('is_active', true)
+            ->orderBy('name')->pluck('name', 'id');
+        $category = $categories->get($person->category_id);
+
+        return ['family' => $family, 'categories' => $categories->values()->all(), 'category' => $category, 'record' => $values, 'id' => $person->id, 'access_code' => $person->access_code, 'qr_payload' => $person->national_id, 'fields' => $this->fields(),
             'editable_fields' => $this->editable($settings), 'editable_until' => $settings?->editable_until, '_revision' => $this->operations->revision($this->revision($person, $settings))];
     }
     public function openFields(AppAccount $account, int $id, array $input): array

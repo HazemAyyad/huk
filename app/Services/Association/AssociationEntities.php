@@ -59,6 +59,10 @@ final class AssociationEntities
         if (in_array($module, ['invitations', 'attendance', 'deliveries'], true)) {
             $state = DB::table('association_invitation_states')->where('message_log_id', $record->getKey())->first();
             $data['invitation_state'] = $state ? (array) $state : null;
+            if ($module === 'deliveries') {
+                $data['delivered'] = \App\Models\MessageLog::where('telegram_user_id', $record->telegram_user_id)
+                    ->where('event_id', $record->event_id)->where('message_type', 'received')->exists();
+            }
             $data['_invitation_revision'] = $this->operations->revision(['log' => $record->getAttributes(), 'state' => (array) $state]);
         }
         if ($module === 'ramadan-beneficiaries') {

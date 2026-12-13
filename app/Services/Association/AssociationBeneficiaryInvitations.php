@@ -31,7 +31,7 @@ final class AssociationBeneficiaryInvitations
             'active' => $this->entities->eventActive($event), 'archived' => (bool) $event->is_archived] : null,
             'state' => $state ? (array) $state : null, 'attended_at' => $log->attended_at,
             'receipt' => $receipt ? ['id' => $receipt->id, 'message' => $receipt->message, 'received_at' => $receipt->sent_at] : null,
-            'can_confirm' => $available, 'can_respond' => $available && (! $settings?->reply_deadline || \Carbon\CarbonImmutable::parse($settings->reply_deadline)->isFuture()),
+            'can_confirm' => $available, 'can_respond' => $available && ! $state?->response && ! $log->attended_at && ! $receipt && (! $settings?->reply_deadline || \Carbon\CarbonImmutable::parse($settings->reply_deadline)->isFuture()),
             'reply_deadline' => $settings?->reply_deadline, 'can_rate' => $event && ($log->attended_at || $receipt) && ! $state?->withdrawn_at,
             '_revision' => $this->operations->revision(['log' => $log->getAttributes(), 'state' => (array) $state])];
     }

@@ -61,9 +61,13 @@ final class AssociationInvitationsTest extends AssociationTestCase
         $ownerToken = $this->personal($owner);
         $this->withToken($this->personal($other))->getJson('/api/v2/association/invitations/'.$id)->assertNotFound();
         $this->withToken($ownerToken);
-        foreach (['confirmed', 'will_attend', 'declined'] as $action) {
+        foreach (['confirmed', 'will_attend'] as $action) {
             $this->postJson('/api/v2/association/invitations/'.$id.'/action', ['operation_id' => (string) Str::uuid(), 'action' => $action])->assertOk();
         }
+        $this->postJson('/api/v2/association/invitations/'.$id.'/action', [
+            'operation_id' => (string) Str::uuid(), 'action' => 'declined',
+        ])->assertConflict();
+        $this->assertSame('will_attend', DB::table('association_invitation_states')->where('message_log_id', $id)->value('response'));
         $this->assertNull(MessageLog::find($id)->attended_at);
         $this->assertSame(1, MessageLog::where('message_type', 'invitation')->count());
         $this->postJson('/api/v2/association/invitations/'.$id.'/action', ['operation_id' => (string) Str::uuid(), 'action' => 'rate', 'rating' => 5])->assertConflict();
