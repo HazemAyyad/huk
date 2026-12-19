@@ -27,6 +27,7 @@ final class AssociationActionForms
             return [$text('reason', 'ملاحظة الإجراء')];
         }
         if ($action === 'reactivate') { return [$text('reason', 'سبب إعادة التفعيل')]; }
+        if ($action === 'unblock') { return [$text('reason', 'سبب رفع منع الإرسال')]; }
         if ($action === 'confirm' && $module === 'meat') { return [$text('reason', 'ملاحظة الاستلام', false)]; }
         return [];
     }

@@ -18,8 +18,9 @@ final class AssociationActions
         if (in_array($action, ['invite', 'attend', 'benefit', 'confirm'], true)) {
             return app(AssociationLegacyActions::class)->run($account, $module, $id, $input);
         }
-        $grant = $this->access->require($account, $module, $action);
-        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete'], true), 422, 'unsupported_record_action');
+        abort_if($action === 'unblock' && $module !== 'beneficiaries', 422, 'unsupported_record_action');
+        $grant = $this->access->require($account, $module, $action === 'unblock' ? 'update' : $action);
+        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete', 'unblock'], true), 422, 'unsupported_record_action');
         $this->records->query($module, $grant, [], $action === 'restore')->whereKey($id)->firstOrFail();
 
         return $this->operations->run($account, "$module.$id.$action", $input, function () use ($account, $grant, $module, $id, $action, $input): array {
@@ -27,7 +28,12 @@ final class AssociationActions
             $before = $this->records->revisionData($module, $record);
             $this->operations->expect($before, $input);
             $columns = array_column($this->records->columns($module), 'name');
-            if ($action === 'reactivate') {
+            if ($action === 'unblock') {
+                Validator::make($input, ['reason' => 'required|string|min:3|max:2000'])->validate();
+                abort_unless($record->is_blocked, 409, 'beneficiary_already_unblocked');
+                $values = ['is_blocked' => false, 'blocked_reason' => null, 'spam_count' => 0, 'is_completed' => false, 'updated_by' => $grant->staff_id];
+                $record->forceFill(array_intersect_key($values, array_flip($columns)))->save();
+            } elseif ($action === 'reactivate') {
                 abort_unless($module === 'events', 422);
                 $data = Validator::make($input, ['reason' => 'required|string|min:3|max:2000', 'ends_at' => 'required|date|after:now'])->validate();
                 $record->forceFill(['is_archived' => false, 'updated_by' => $grant->staff_id])->save();

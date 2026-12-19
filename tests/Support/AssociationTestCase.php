@@ -19,7 +19,7 @@ abstract class AssociationTestCase extends TestCase
         parent::setUp();
         config(['database.default' => 'association_test', 'database.connections.association_test' => [
             'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true,
-        ], 'haq_app.enabled' => true, 'association.enabled' => true, 'cache.default' => 'array',
+        ], 'haq_app.enabled' => true, 'association.enabled' => true, 'association.beneficiary_allowed_countries' => [], 'cache.default' => 'array',
             'laratrust.cache.enabled' => false, 'queue.default' => 'sync', 'association.enforce_devices' => false]);
         $this->assertSame(':memory:', DB::connection()->getDatabaseName());
         require_once database_path('migrations/2025_07_04_180710_laratrust_setup_tables.php');

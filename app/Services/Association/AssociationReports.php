@@ -36,21 +36,23 @@ final class AssociationReports
         $preferences = [];
         foreach (DB::table('association_preferences')->where('key', 'like', 'system.%')->get() as $row) { $preferences[substr($row->key, 7)] = json_decode($row->value, true); }
         $preferences['event_reminder_minutes'] ??= config('association.event_reminder_minutes');
+        $geography = app(AssociationGeography::class);
+        $preferences['beneficiary_allowed_countries'] = $geography->allowed();
 
         return ['record' => $preferences, 'revision' => app(AssociationOperations::class)->revision($preferences), 'can_edit' => $this->access->allows($grant, 'settings', 'update'), 'services' => [
             ['key' => 'push', 'label' => 'ربط إشعارات الهاتف', 'ready' => app(AssociationPush::class)->ready()],
             ['key' => 'upload_worker', 'label' => 'آخر معالجة للمرفقات', 'last_run' => DB::table('association_preferences')->where('key', 'runtime.upload_worker')->value('value')],
             ['key' => 'push_worker', 'label' => 'آخر معالجة للإشعارات', 'last_run' => DB::table('association_preferences')->where('key', 'runtime.push_worker')->value('value')],
-        ], 'attachment_max_bytes' => config('association.attachment_max_kb') === null ? null : config('association.attachment_max_kb') * 1024,
+        ], 'country_options' => $geography->options(), 'attachment_max_bytes' => config('association.attachment_max_kb') === null ? null : config('association.attachment_max_kb') * 1024,
             'beneficiary_device_limit' => 1, 'event_duration_hours' => config('association.event_duration_hours')];
     }
 
     public function saveSettings(AppAccount $account, array $input): array
     {
         $grant = $this->access->require($account, 'settings', 'update');
-        $data = \Illuminate\Support\Facades\Validator::make($input, ['expected_revision' => 'required|string|size:64', 'record' => 'required|array:contact_phone,contact_email,support_instructions,support_instructions_en,event_reminder_minutes', 'record.contact_phone' => 'nullable|string|max:100',
-            'record.contact_email' => 'nullable|email|max:255', 'record.support_instructions' => 'nullable|string|max:5000', 'record.support_instructions_en' => 'nullable|string|max:5000', 'record.event_reminder_minutes' => 'nullable|integer|min:1|max:525600'])->validate()['record'];
-        abort_if(array_diff(array_keys($input['record']), ['contact_phone', 'contact_email', 'support_instructions', 'support_instructions_en', 'event_reminder_minutes']), 422, 'unsupported_setting');
+        $data = \Illuminate\Support\Facades\Validator::make($input, ['expected_revision' => 'required|string|size:64', 'record' => 'required|array:contact_phone,contact_email,support_instructions,support_instructions_en,event_reminder_minutes,beneficiary_allowed_countries', 'record.contact_phone' => 'nullable|string|max:100',
+            'record.contact_email' => 'nullable|email|max:255', 'record.support_instructions' => 'nullable|string|max:5000', 'record.support_instructions_en' => 'nullable|string|max:5000', 'record.event_reminder_minutes' => 'nullable|integer|min:1|max:525600',
+            'record.beneficiary_allowed_countries' => 'sometimes|array|max:250', 'record.beneficiary_allowed_countries.*' => ['distinct', \Illuminate\Validation\Rule::in(array_column(app(AssociationGeography::class)->options(), 'code'))]])->validate()['record'];
         return app(AssociationOperations::class)->run($account, 'settings.save', $input, function () use ($account, $grant, $input, $data): array {
             // The singleton lock also serializes creation of previously absent keys.
             DB::table('association_preferences')->insertOrIgnore(['key' => 'runtime.settings_lock', 'value' => '1', 'created_at' => now(), 'updated_at' => now()]);

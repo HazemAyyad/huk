@@ -11,9 +11,11 @@ return [
     'export_row_limit' => 50000,
     'presence_minutes' => 5,
     'event_duration_hours' => 24,
+    'legacy_wheelchair_event_id' => 20,
     'event_reminder_minutes' => 60,
     'call_ring_seconds' => 60,
     'email_otp_enabled' => (bool) env('HAQ_ASSOCIATION_EMAIL_OTP_ENABLED', false),
+    'beneficiary_allowed_countries' => ['PS', 'EG', 'PK', 'TR'],
     'rtc' => [
         'driver' => env('HAQ_RTC_DRIVER', 'livekit'),
         'url' => env('LIVEKIT_URL'),

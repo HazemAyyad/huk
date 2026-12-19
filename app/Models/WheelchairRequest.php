@@ -8,6 +8,13 @@ class WheelchairRequest extends Model
 {
     use \App\Traits\AssociationTombstones;
 
+    public function hasPreviousWheelchairBenefit(): bool
+    {
+        $identity = trim((string) $this->national_id);
+        return $identity !== '' && MessageLog::where('event_id', config('association.legacy_wheelchair_event_id'))
+            ->whereHas('telegramUser', fn ($query) => $query->where('national_id', $identity))->exists();
+    }
+
     protected $fillable = [
     'full_name',
     'national_id',

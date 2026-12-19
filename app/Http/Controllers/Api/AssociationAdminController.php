@@ -100,7 +100,9 @@ final class AssociationAdminController extends Controller
         if ($trashed) { abort_unless($this->access->allows($grant, $module, 'restore'), 403); }
         $record = $this->records->query($module, $grant, [], $trashed)->whereKey($id)->firstOrFail();
 
-        return response()->json(['data' => [...$this->metadata($request, $grant, $module), ...($trashed ? ['can_edit' => false, 'actions' => ['restore']] : []), 'record' => $this->entities->describe($module, $record)]])->header('Cache-Control', 'no-store');
+        $details = $this->entities->describe($module, $record);
+        if ($record instanceof \App\Models\WheelchairRequest) { $details['_previous_wheelchair_benefit'] = $record->hasPreviousWheelchairBenefit(); }
+        return response()->json(['data' => [...$this->metadata($request, $grant, $module), ...($trashed ? ['can_edit' => false, 'actions' => ['restore']] : []), 'record' => $details]])->header('Cache-Control', 'no-store');
     }
 
     private function metadata(Request $request, object $grant, string $module): array
@@ -116,11 +118,13 @@ final class AssociationAdminController extends Controller
             unset($field);
         }
 
+        $actions = array_values(array_filter($definition['actions'], fn ($action) => $this->access->allows($grant, $module, $action)));
+        if ($module === 'beneficiaries' && in_array('update', $actions, true)) { $actions[] = 'unblock'; }
         return ['module' => $module, 'title' => $definition['title'], 'title_en' => $definition['english'],
-            'fields' => $fields, 'actions' => array_values(array_filter($definition['actions'], fn ($action) => $this->access->allows($grant, $module, $action))),
+            'fields' => $fields, 'actions' => $actions,
             'can_create' => $this->access->allows($grant, $module, 'create'), 'can_edit' => $this->access->allows($grant, $module, 'update'),
             'can_import' => $this->access->allows($grant, $module, 'import'), 'can_export' => $this->access->allows($grant, $module, 'export'),
-            'action_forms' => collect($definition['actions'])->filter(fn ($action) => $this->access->allows($grant, $module, $action))
+            'action_forms' => collect($actions)
                 ->mapWithKeys(fn ($action) => [$action => app(\App\Services\Association\AssociationActionForms::class)->fields($module, $action)])->all()];
     }
 

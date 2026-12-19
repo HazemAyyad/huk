@@ -10,6 +10,23 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationRecordActionsTest extends AssociationTestCase
 {
+    public function test_unblocking_requires_update_permission_and_records_the_staff_reason(): void
+    {
+        $category = $this->category();
+        $person = $this->beneficiary($category);
+        DB::table('telegram_users')->where('id', $person)->update(['is_blocked' => true, 'blocked_reason' => 'Review']);
+        [$reader] = $this->actor(['admin.enter', 'association.enter', 'association.beneficiaries.view'], 'reader', false, [$category]);
+        $path = '/api/v2/admin/association/records/beneficiaries/'.$person;
+        $this->withToken($this->token($reader));
+        $revision = $this->getJson($path)->assertOk()->json('data.record._revision');
+        $input = ['action' => 'unblock', 'operation_id' => (string) Str::uuid(), 'expected_revision' => $revision, 'reason' => 'Verified with staff'];
+        $this->postJson($path.'/action', $input)->assertForbidden();
+        [$admin] = $this->actor();
+        $this->withToken($this->token($admin))->postJson($path.'/action', $input)->assertOk();
+        $this->postJson($path.'/action', $input)->assertOk();
+        $this->assertFalse((bool) DB::table('telegram_users')->where('id', $person)->value('is_blocked'));
+        $this->assertSame(1, DB::table('association_audit')->where('action', 'unblock')->where('reason', $input['reason'])->count());
+    }
     private function cases(bool $boolean = false): array
     {
         $module = $boolean ? 'cases-patients' : 'cases-amputations';

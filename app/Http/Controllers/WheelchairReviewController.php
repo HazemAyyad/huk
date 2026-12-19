@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
 use App\Models\TelegramUser;
-use App\Models\MessageLog;
 
 class WheelchairReviewController extends Controller
 {
@@ -168,14 +167,7 @@ public function checkPreviousWheelchair($id)
 {
     $wheelchair = WheelchairRequest::findOrFail($id);
 
-    $nationalId = trim($wheelchair->national_id);
-
-    // البحث عن الشخص في سجلات الفعالية رقم 20
-    $previousBenefit = MessageLog::where('event_id', 20)
-        ->whereHas('telegramUser', function ($query) use ($nationalId) {
-            $query->where('national_id', $nationalId);
-        })
-        ->exists();
+    $previousBenefit = $wheelchair->hasPreviousWheelchairBenefit();
 
     return response()->json([
         'success' => true,

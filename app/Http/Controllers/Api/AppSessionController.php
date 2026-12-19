@@ -83,9 +83,11 @@ final class AppSessionController extends Controller
         $roles = $account->user_id ? DB::table('roles')->join('role_user', 'roles.id', '=', 'role_user.role_id')
             ->where('user_id', $account->user_id)->where('user_type', (new User)->getMorphClass())->pluck('name')->all() : [];
 
+        $geography = app(\App\Services\Association\AssociationGeography::class);
+        $locationRequired = $geography->required($account) && ! $geography->authorized($account, $account->currentAccessToken());
         return ['id' => $account->id, 'name' => $owner?->name, 'areas' => $areas, 'religious_account_id' => $account->religious_account_id,
             'account_type' => count($areas) === 2 ? 'association_and_religious' : ($areas[0] ?? 'none'),
-            'beneficiary_access' => $this->hasBeneficiaryAccess($account, $owner),
+            'beneficiary_access' => $this->hasBeneficiaryAccess($account, $owner) && ! $locationRequired, 'beneficiary_location_required' => $locationRequired,
             'roles' => $roles, ...$access->session($account)];
     }
 
@@ -130,6 +132,13 @@ final class AppSessionController extends Controller
     public function current(Request $request, AppAdminAccess $access)
     {
         return response()->json(['data' => $this->profile($request->user(), $access)]);
+    }
+
+    public function verifyAssociationLocation(Request $request, AppAdminAccess $access, \App\Services\Association\AssociationGeography $geography)
+    {
+        $account = $request->user();
+        $geography->verify($account, $account->currentAccessToken(), $request->all());
+        return response()->json(['data' => $this->profile($account, $access)]);
     }
 
     public function link(Request $request, AppAdminAccess $access, GoogleIdentity $google, \App\Services\Religious\FacebookIdentity $facebook)

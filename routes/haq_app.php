@@ -21,6 +21,7 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
     Route::post('account/exchange', [Session::class, 'exchange'])->middleware(['auth:sanctum', ReligiousAccountOnly::class]);
     Route::middleware(['auth:sanctum', AppAccountOnly::class])->group(function (): void {
         Route::get('account/session', [Session::class, 'current']);
+        Route::post('account/association-location', [Session::class, 'verifyAssociationLocation'])->middleware('throttle:10,1,association-location');
         Route::post('account/logout', [Session::class, 'logout']);
         Route::post('account/link', [Session::class, 'link'])->middleware('throttle:5,1');
         Route::post('admin/session', [Session::class, 'admin']);

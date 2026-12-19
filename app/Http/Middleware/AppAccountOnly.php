@@ -15,6 +15,9 @@ final class AppAccountOnly
         $account = $request->user();
         abort_unless($account instanceof AppAccount && $account->active && $account->currentAccessToken()?->can('app:session'), 403);
         abort_unless(app(AppSessionProof::class)->valid($account, $account->currentAccessToken()), 401);
+        if ($request->is('api/v2/association/*') && ! $request->is('api/v2/association/devices', 'api/v2/association/heartbeat')) {
+            abort_unless(app(\App\Services\Association\AssociationGeography::class)->authorized($account, $account->currentAccessToken()), 403, 'association_location_required');
+        }
 
         return $next($request);
     }

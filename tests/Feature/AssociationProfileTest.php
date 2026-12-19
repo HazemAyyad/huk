@@ -111,6 +111,7 @@ final class AssociationProfileTest extends AssociationTestCase
     public function test_email_password_recovery_uses_expiring_single_use_code(): void
     {
         config(['association.email_otp_enabled' => true]);
+        config(['mail.default' => 'smtp']);
         [$owner] = $this->owner($this->category());
         $code = null;
         \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->andReturnUsing(function ($text) use (&$code): void {
@@ -124,5 +125,26 @@ final class AssociationProfileTest extends AssociationTestCase
         $this->postJson('/api/v2/account/beneficiary-reset', [...$input, 'otp' => $code])->assertOk();
         $this->postJson('/api/v2/account/beneficiary-reset', [...$input, 'otp' => $code])->assertUnprocessable();
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('updated-password', User::find($owner->user_id)->password));
+    }
+
+    public function test_beneficiary_location_is_checked_against_current_country_policy(): void
+    {
+        config(['association.beneficiary_allowed_countries' => ['PS', 'EG', 'PK', 'TR']]);
+        [$owner] = $this->owner($this->category());
+        $this->withToken($this->personal($owner));
+        $this->getJson('/api/v2/account/session')->assertOk()->assertJsonPath('data.beneficiary_location_required', true);
+        $this->getJson('/api/v2/association/profile')->assertForbidden();
+        $location = ['latitude' => 30.0444, 'longitude' => 31.2357, 'captured_at' => now()->toIso8601String()];
+        $this->postJson('/api/v2/account/association-location', $location)->assertOk()->assertJsonPath('data.beneficiary_access', true);
+        $this->getJson('/api/v2/association/profile')->assertOk();
+        $this->postJson('/api/v2/account/association-location', [...$location, 'latitude' => 48.8566, 'longitude' => 2.3522])->assertForbidden();
+        $this->getJson('/api/v2/association/profile')->assertForbidden();
+        config(['association.beneficiary_allowed_countries' => []]);
+        $this->getJson('/api/v2/association/profile')->assertOk();
+        $geography = app(\App\Services\Association\AssociationGeography::class);
+        $this->assertSame('PS', $geography->country(31.5326, 35.0998, ['PS']));
+        $this->assertSame('PS', $geography->country(31.5017, 34.4668, ['PS']));
+        $this->assertSame('PK', $geography->country(33.6844, 73.0479, ['PK']));
+        $this->assertSame('TR', $geography->country(39.9334, 32.8597, ['TR']));
     }
 }

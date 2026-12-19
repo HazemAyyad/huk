@@ -17,11 +17,14 @@ final class AssociationEmailCodes
     public function send(string $purpose, string $email, int $subject): void
     {
         abort_unless($this->enabled(), 503, 'association_email_otp_disabled');
+        abort_if(in_array(config('mail.default'), ['log', 'array'], true), 503, 'association_email_transport_unavailable');
         $key = ['purpose' => $purpose, 'email' => $email, 'subject_id' => $subject];
         $code = (string) random_int(100000, 999999);
         DB::transaction(function () use ($key, $code): void {
             $previous = DB::table('association_email_codes')->where($key)->lockForUpdate()->first();
-            abort_if($previous && \Carbon\CarbonImmutable::parse($previous->updated_at)->addMinute()->isFuture(), 429, 'otp_cooldown');
+            if ($previous && \Carbon\CarbonImmutable::parse($previous->updated_at)->addMinute()->isFuture()) {
+                throw new \Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException(60, 'otp_cooldown');
+            }
             DB::table('association_email_codes')->updateOrInsert($key, ['code_hash' => Hash::make($code), 'attempts' => 0,
                 'expires_at' => now()->addMinutes(10), 'created_at' => now(), 'updated_at' => now()]);
             Mail::raw('رمز التحقق في تطبيق حق: '.$code."\nينتهي الرمز بعد عشر دقائق.", function ($message) use ($key): void {
@@ -56,7 +59,10 @@ final class AssociationEmailCodes
         $data = Validator::make($input, ['email' => 'required|email|max:255'])->validate();
         $email = mb_strtolower(trim($data['email']));
         $user = $this->member($email);
-        if ($user && ! str_ends_with($email, '@system.com')) { $this->send('recovery', $email, $user->id); }
+        if ($user && ! str_ends_with($email, '@system.com')) {
+            try { $this->send('recovery', $email, $user->id); }
+            catch (\Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException) { /* Keep the recovery response independent of account existence. */ }
+        }
         return ['requested' => true];
     }
 
