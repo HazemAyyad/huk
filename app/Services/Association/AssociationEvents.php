@@ -97,7 +97,7 @@ final class AssociationEvents
         $state = DB::table('association_invitation_states')->where('message_log_id', $log->id)->first();
         $active = $this->entities->eventActive($event);
 
-        return ['id' => $log->id, 'attended_at' => $log->attended_at, 'delivered' => $receipt !== null,
+        return ['id' => $log->id, 'attended_at' => $log->attended_at, 'excused_at' => $log->excused_at, 'delivered' => $receipt !== null,
             'receipt_id' => $receipt?->id, 'response' => $state?->response, 'event' => [
                 'id' => $event->id, 'name' => $event->name, 'event_date' => $event->event_date, 'event_time' => $event->event_time,
                 'location' => $event->location, 'active' => $active, 'ends_at' => $this->entities->eventEnd($event)->toIso8601String(),
@@ -171,6 +171,27 @@ final class AssociationEvents
             $this->scanResult($history, $exception instanceof ValidationException ? 'validation_failed' : 'rejected');
             throw $exception;
         }
+    }
+
+    public function excuse(AppAccount $account, array $input): array
+    {
+        $grant = $this->access->require($account, 'attendance', 'confirm');
+        $data = Validator::make($input, ['invitation_id' => 'required|integer|min:1', 'reason' => 'required|string|min:3|max:2000'])->validate();
+        $log = $this->records->query('attendance', $grant)->whereKey($data['invitation_id'])->firstOrFail();
+        return $this->operations->run($account, 'attendance.excuse', $input, function () use ($account, $grant, $log, $data): array {
+            TelegramUser::whereKey($log->telegram_user_id)->lockForUpdate()->firstOrFail();
+            $event = Event::whereKey($log->event_id)->lockForUpdate()->firstOrFail();
+            $log = $this->records->query('attendance', $grant)->whereKey($log->id)->lockForUpdate()->firstOrFail();
+            abort_if($event->is_archived || ! $this->entities->eventEnd($event)->isFuture() || $this->withdrawn($log->id), 409, 'event_inactive');
+            abort_if(MessageLog::where('telegram_user_id', $log->telegram_user_id)->where('event_id', $log->event_id)->where('message_type', 'received')->exists(), 409, 'delivery_already_recorded');
+            $before = $log->getAttributes();
+            if (! $log->excused_at) {
+                $log->forceFill(['excused_at' => now(), 'excused_by' => $grant->staff_id, 'attended_at' => null, 'attended_by' => null])->save();
+                $this->notifications->cancelEventReminder($log->id);
+                $this->operations->audit($account, $grant, 'attendance', $log->id, 'excuse', $before, $log->getAttributes(), $data['reason']);
+            }
+            return ['invitation_id' => $log->id, 'excused_at' => $log->excused_at];
+        }, fn () => $this->records->query('attendance', $grant)->whereKey($log->id)->firstOrFail());
     }
 
     public function events(AppAccount $account, string $mode): array

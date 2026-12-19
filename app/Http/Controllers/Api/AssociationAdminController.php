@@ -148,7 +148,8 @@ final class AssociationAdminController extends Controller
             $request->merge(['module' => 'support']);
             return app(AssociationConversationsController::class)->peers($request, $this->access);
         }
-        abort_unless($this->access->allows($grant, $data['for_module'], 'create') || $this->access->allows($grant, $data['for_module'], 'update') || ($data['for_module'] === 'events' && $this->access->allows($grant, 'events', 'invite')), 403);
+        $deliveryImport = $data['for_module'] === 'deliveries' && $module === 'events' && $this->access->allows($grant, 'deliveries', 'import');
+        abort_unless($deliveryImport || $this->access->allows($grant, $data['for_module'], 'create') || $this->access->allows($grant, $data['for_module'], 'update') || ($data['for_module'] === 'events' && $this->access->allows($grant, 'events', 'invite')), 403);
         $custom = in_array($data['for_module'], ['forms', 'notifications', 'events'], true);
         if ($module === 'app-accounts' && $data['for_module'] === 'notifications') {
             abort_unless($this->access->global($grant), 403);
@@ -159,7 +160,7 @@ final class AssociationAdminController extends Controller
         }
         $fields = $custom ? [] : $this->records->fields($data['for_module']);
         $lookups = $custom ? ['categories', 'beneficiaries', ...$data['for_module'] === 'notifications' ? ['events'] : []] : array_column(array_filter($fields, fn ($field) => isset($field['lookup'])), 'lookup');
-        abort_unless(in_array($module, $lookups, true), 403);
+        abort_unless($deliveryImport || in_array($module, $lookups, true), 403);
         $page = $this->records->query($module, $grant, $data)->orderBy('id')->paginate(30);
 
         return response()->json(['data' => ['items' => array_map(function ($record): array {

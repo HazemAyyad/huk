@@ -27,6 +27,10 @@ class AssociationPush extends ReligiousPush
             $event = \App\Models\Event::find($link['id'] ?? 0);
             if (! $event || $event->is_archived || ! app(AssociationEntities::class)->eventEnd($event)->isFuture()) { return false; }
             if (isset($link['invitation_id']) && ($link['notice'] ?? null) !== 'withdrawal' && DB::table('association_invitation_states')->where('message_log_id', $link['invitation_id'])->whereNotNull('withdrawn_at')->exists()) { return false; }
+            if (($link['notice'] ?? null) === 'event_reminder' && isset($link['invitation_id'])) {
+                $invitation = \App\Models\MessageLog::find($link['invitation_id']);
+                if (! $invitation || $invitation->attended_at || $invitation->excused_at || DB::table('association_invitation_states')->where('message_log_id', $invitation->id)->where('response', 'declined')->exists()) { return false; }
+            }
         }
         if (! $notification->created_account_id) { return true; }
         $actor = AppAccount::find($notification->created_account_id);

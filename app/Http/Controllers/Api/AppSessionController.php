@@ -33,6 +33,10 @@ final class AppSessionController extends Controller
             $owner = $class::where('email', $email)->first();
             if ($owner && $owner->getAttribute('password_enabled') !== false && ! $owner->getAttribute('deleted_by')
                 && ! $owner->getAttribute('deleted_at') && Hash::check($data['password'], $owner->password)) {
+                if ($provider === 'association' && $owner->telegram_user_id && $owner->telegramUser?->national_id && $owner->email === $owner->telegramUser->national_id.'@system.com'
+                    && $data['password'] === $owner->telegramUser->national_id) {
+                    throw ValidationException::withMessages(['email' => 'beneficiary_enrollment_required']);
+                }
                 $matches[$provider] = $owner;
             }
         }

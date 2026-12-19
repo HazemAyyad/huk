@@ -15,6 +15,10 @@ Route::prefix('association')->group(function (): void {
     Route::put('settings', [\App\Http\Controllers\Api\AssociationReportsController::class, 'saveSettings']);
     Route::match(['get', 'put'], 'preferences', [\App\Http\Controllers\Api\AssociationReportsController::class, 'preferences']);
     Route::post('beneficiaries/{beneficiary}/profile-fields', [\App\Http\Controllers\Api\AssociationProfileController::class, 'openFields'])->whereNumber('beneficiary');
+    Route::get('beneficiaries/{beneficiary}/family-requests', [\App\Http\Controllers\Api\AssociationProfileController::class, 'staffFamily'])->whereNumber('beneficiary');
+    Route::post('beneficiaries/{beneficiary}/family-requests/{familyRequest}', [\App\Http\Controllers\Api\AssociationProfileController::class, 'reviewFamily'])->whereNumber(['beneficiary', 'familyRequest']);
+    Route::post('beneficiaries/{beneficiary}/category-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'issueCategoryCode'])->whereNumber('beneficiary');
+    Route::post('beneficiaries/{beneficiary}/enrollment-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'issueEnrollment'])->whereNumber('beneficiary');
     Route::post('events/{event}/invitation-preview', [\App\Http\Controllers\Api\AssociationInvitationsController::class, 'preview'])->whereNumber('event');
     Route::post('events/{event}/invite', [\App\Http\Controllers\Api\AssociationInvitationsController::class, 'send'])->whereNumber('event');
     Route::post('invitations/{invitation}/withdraw', [\App\Http\Controllers\Api\AssociationInvitationsController::class, 'withdraw'])->whereNumber('invitation');
@@ -39,6 +43,7 @@ Route::prefix('association')->group(function (): void {
     Route::post('scans/offline/{mode}', [AssociationEventsController::class, 'offlineScan'])->whereIn('mode', ['attendance', 'delivery']);
     Route::get('scan-events/{mode}', [AssociationEventsController::class, 'events'])->whereIn('mode', ['attendance', 'delivery']);
     Route::post('confirm/{mode}', [AssociationEventsController::class, 'confirm'])->whereIn('mode', ['attendance', 'delivery']);
+    Route::post('attendance/excuse', [AssociationEventsController::class, 'excuse']);
     Route::get('events/{event}/participants/{mode}', [AssociationEventsController::class, 'participants'])->whereNumber('event')->whereIn('mode', ['attendance', 'delivery']);
     Route::post('media', [AssociationAdminController::class, 'upload'])->middleware('throttle:30,1');
     Route::get('media/{upload}', [AssociationMediaController::class, 'show'])->whereUuid('upload');

@@ -69,6 +69,7 @@ final class AssociationBeneficiaryInvitations
                 abort_unless($description['can_respond'] && ! $log->attended_at && ! $description['receipt'], 409, 'invitation_reply_closed');
                 // A reply never marks actual attendance or creates a replacement.
                 $values += ['response' => $data['action'], 'responded_at' => now()];
+                if ($data['action'] === 'declined') { app(AssociationNotifications::class)->cancelEventReminder($id); }
             } else {
                 abort_unless($description['can_rate'], 409, 'event_rating_requires_attendance');
                 Validator::make($data, ['rating' => 'required|integer|between:1,5'])->validate();

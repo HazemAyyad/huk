@@ -158,7 +158,7 @@ final class AssociationRecords
             $query->where($table.'.status', $filter['status']);
         }
         if (! empty($filter['q'])) {
-            $fields = array_values(array_intersect(['full_name', 'name', 'title', 'national_id', 'phone', 'whatsapp', 'egypt_number', 'email', 'code', 'access_code', 'message'], $columns));
+            $fields = array_values(array_intersect(['full_name', 'name', 'title', 'national_id', 'phone', 'whatsapp', 'egypt_number', 'telegram_number', 'email', 'code', 'access_code', 'message'], $columns));
             $search = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr(trim($filter['q']), 0, 120)).'%';
             if ($fields) {
                 $query->where(function ($query) use ($fields, $search, $table): void {

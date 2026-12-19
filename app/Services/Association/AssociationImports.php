@@ -34,6 +34,7 @@ final class AssociationImports
 
     public function preview(AppAccount $account, string $module, array $input): array
     {
+        if ($module === 'deliveries') { return app(AssociationBenefitImports::class)->preview($account, $input); }
         $grant = $this->access->require($account, $module, 'import');
         $data = Validator::make($input, ['upload_id' => 'required|uuid', 'mode' => 'required|in:create,upsert', 'category_ids' => 'sometimes|array|max:100', 'category_ids.*' => 'integer|distinct|min:1'])->validate();
         abort_unless(in_array($module, ['beneficiaries', 'embassy', 'ramadan-beneficiaries'], true), 404);
@@ -93,6 +94,7 @@ final class AssociationImports
 
     public function apply(AppAccount $account, string $module, array $input): array
     {
+        if ($module === 'deliveries') { return app(AssociationBenefitImports::class)->apply($account, $input); }
         $grant = $this->access->require($account, $module, 'import');
         Validator::make($input, ['preview_id' => 'required|uuid'])->validate();
         return $this->operations->run($account, $module.'.import', $input, function () use ($account, $grant, $module, $input): array {

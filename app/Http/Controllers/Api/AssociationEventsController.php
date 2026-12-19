@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 
 final class AssociationEventsController extends Controller
 {
+    public function excuse(Request $request, AssociationEvents $events) { return response()->json(['data' => $events->excuse($request->user(), $request->all())]); }
     public function scan(Request $request, string $mode, AssociationEvents $events)
     {
         return response()->json(['data' => $events->scan($request->user(), $mode, $request->all())]);

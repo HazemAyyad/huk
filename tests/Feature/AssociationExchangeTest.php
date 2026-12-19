@@ -93,6 +93,50 @@ final class AssociationExchangeTest extends AssociationTestCase
         $this->get(self::BASE.'exports/staff')->assertForbidden();
     }
 
+    public function test_excel_export_preserves_identity_and_treats_formulas_as_text(): void
+    {
+        $allowed = $this->category('Allowed');
+        $person = $this->beneficiary($allowed, '012345678');
+        $this->beneficiary($this->category('Hidden'), '987654321');
+        DB::table('telegram_users')->where('id', $person)->update(['full_name' => '=1+1']);
+        [$account] = $this->actor(['admin.enter', 'association.enter', 'association.beneficiaries.export'], 'exporter', false, [$allowed]);
+        $this->withToken($this->token($account));
+        $response = $this->get(self::BASE.'exports/beneficiaries?format=xlsx')->assertOk();
+        $this->assertStringContainsString('.xlsx', $response->headers->get('Content-Disposition'));
+        Storage::fake('local');
+        $path = Storage::disk('local')->path('export.xlsx');
+        file_put_contents($path, $response->streamedContent());
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+        try {
+            $rows = $book->getActiveSheet()->toArray(null, false, false);
+            $this->assertCount(2, $rows);
+            $this->assertContains('012345678', $rows[1]);
+            $this->assertContains('=1+1', $rows[1]);
+            $column = array_search('full_name', $rows[0], true) + 1;
+            $this->assertSame('s', $book->getActiveSheet()->getCell([$column, 2])->getDataType());
+        } finally { $book->disconnectWorksheets(); }
+    }
+
+    public function test_delivery_import_is_scoped_and_counts_each_benefit_once(): void
+    {
+        Storage::fake('local');
+        $category = $this->category();
+        $person = $this->beneficiary($category, '123456789');
+        $event = DB::table('events')->insertGetId(['name' => 'Delivery', 'event_date' => now()->toDateString(), 'event_time' => '00:00:00']);
+        [$admin] = $this->actor();
+        $this->withToken($this->token($admin));
+        $upload = app(AssociationMedia::class)->store($admin, 'deliveries', '_import', UploadedFile::fake()->createWithContent('delivery.csv', "national_id\n123456789\n"))['id'];
+        $previewInput = ['upload_id' => $upload, 'event_id' => $event, 'reason' => 'Verified signed sheet'];
+        $preview = $this->postJson(self::BASE.'imports/deliveries/preview', $previewInput)->assertOk()->assertJsonPath('data.creates', 1)->json('data.preview_id');
+        $this->assertSame(0, DB::table('message_logs')->count());
+        $input = ['preview_id' => $preview, 'operation_id' => (string) Str::uuid()];
+        $this->postJson(self::BASE.'imports/deliveries/apply', $input)->assertOk()->assertJsonPath('data.imported', 1);
+        $this->postJson(self::BASE.'imports/deliveries/apply', $input)->assertOk()->assertJsonPath('data.imported', 1);
+        $preview = $this->postJson(self::BASE.'imports/deliveries/preview', $previewInput)->assertOk()->assertJsonPath('data.creates', 0)->json('data.preview_id');
+        $this->postJson(self::BASE.'imports/deliveries/apply', ['preview_id' => $preview, 'operation_id' => (string) Str::uuid()])->assertOk()->assertJsonPath('data.imported', 0);
+        $this->assertSame(1, DB::table('telegram_users')->where('id', $person)->value('benefit_count'));
+    }
+
     public function test_excel_preserves_formatted_identity_and_refuses_formula_execution(): void
     {
         Storage::fake('local');

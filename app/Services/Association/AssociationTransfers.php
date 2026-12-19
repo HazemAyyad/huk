@@ -34,7 +34,7 @@ final class AssociationTransfers
         abort_if($token && ! $token->can('app:admin'), 403, 'admin_token_required');
         if ($transfer->field === '_import') {
             $this->access->require($account, $transfer->module, 'import');
-            abort_unless(in_array($transfer->module, ['beneficiaries', 'embassy', 'ramadan-beneficiaries'], true) && ! $transfer->record_id, 422, 'invalid_import_target');
+            abort_unless(in_array($transfer->module, ['beneficiaries', 'embassy', 'ramadan-beneficiaries', 'deliveries'], true) && ! $transfer->record_id, 422, 'invalid_import_target');
             return;
         }
         if (in_array($transfer->module, ['chat', 'support'], true)) {

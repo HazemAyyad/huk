@@ -13,6 +13,11 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
     Route::post('mosques/nearby', NearbyMosquesController::class)->middleware('throttle:10,1,mosques');
     Route::post('account/login', [Session::class, 'login'])->middleware('throttle:10,1');
+    Route::post('account/beneficiary-enrollment', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enroll'])->middleware('throttle:5,1,beneficiary-enrollment');
+    Route::get('account/association-capabilities', [\App\Http\Controllers\Api\AssociationProfileController::class, 'accountCapabilities']);
+    Route::post('account/beneficiary-enrollment/email-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enrollmentEmailCode'])->middleware('throttle:5,1,beneficiary-enrollment-email');
+    Route::post('account/beneficiary-recovery', [\App\Http\Controllers\Api\AssociationProfileController::class, 'recoveryRequest'])->middleware('throttle:5,1,beneficiary-recovery');
+    Route::post('account/beneficiary-reset', [\App\Http\Controllers\Api\AssociationProfileController::class, 'resetPassword'])->middleware('throttle:5,1,beneficiary-reset');
     Route::post('account/exchange', [Session::class, 'exchange'])->middleware(['auth:sanctum', ReligiousAccountOnly::class]);
     Route::middleware(['auth:sanctum', AppAccountOnly::class])->group(function (): void {
         Route::get('account/session', [Session::class, 'current']);
@@ -21,6 +26,9 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
         Route::post('admin/session', [Session::class, 'admin']);
         Route::get('association/profile', [\App\Http\Controllers\Api\AssociationProfileController::class, 'show']);
         Route::put('association/profile', [\App\Http\Controllers\Api\AssociationProfileController::class, 'update']);
+        Route::get('association/profile/family-requests', [\App\Http\Controllers\Api\AssociationProfileController::class, 'familyRequests']);
+        Route::post('association/profile/family-requests', [\App\Http\Controllers\Api\AssociationProfileController::class, 'submitFamily']);
+        Route::post('association/profile/category-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'redeemCategoryCode'])->middleware('throttle:10,1');
         Route::post('association/profile/transfers', [\App\Http\Controllers\Api\AssociationProfileController::class, 'startTransfer']);
         Route::get('association/invitations', [\App\Http\Controllers\Api\AssociationInvitationsController::class, 'index']);
         Route::get('association/invitations/{invitation}', [\App\Http\Controllers\Api\AssociationInvitationsController::class, 'show'])->whereNumber('invitation');
