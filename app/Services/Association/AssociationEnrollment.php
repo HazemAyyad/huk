@@ -90,7 +90,11 @@ final class AssociationEnrollment
                 throw ValidationException::withMessages(['email' => 'email_unavailable']);
             }
             $user ??= new User(['name' => $person->full_name, 'telegram_user_id' => $person->id, 'created_by' => $code->issued_by]);
-            $user->forceFill(['email' => $email, 'password' => $data['password'], 'email_verified_at' => $this->emailCodes->enabled() ? now() : null, 'updated_by' => $code->issued_by])->save();
+            $values = ['email' => $email, 'password' => $data['password'], 'email_verified_at' => $this->emailCodes->enabled() ? now() : null, 'updated_by' => $code->issued_by];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'must_change_password')) {
+                $values['must_change_password'] = false;
+            }
+            $user->forceFill($values)->save();
             $account = AppAccount::firstOrCreate(['user_id' => $user->id], ['association_enabled' => true]);
             $account->tokens()->delete();
             DB::table('association_enrollment_codes')->where('id', $code->id)->update(['redeemed_at' => now(), 'updated_at' => now()]);

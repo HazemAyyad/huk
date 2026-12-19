@@ -74,7 +74,9 @@ final class AssociationEmailCodes
         $user = $this->member($email);
         $result = $user ? $this->consume('recovery', $email, $user->id, (string) $data['otp'], function () use ($user, $email, $data): array {
             $user = User::whereKey($user->id)->where('email', $email)->whereNull('deleted_by')->lockForUpdate()->firstOrFail();
-            $user->forceFill(['password' => $data['password'], 'email_verified_at' => now(), 'remember_token' => null])->save();
+            $values = ['password' => $data['password'], 'email_verified_at' => now(), 'remember_token' => null];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'must_change_password')) { $values['must_change_password'] = false; }
+            $user->forceFill($values)->save();
             foreach (AppAccount::where('user_id', $user->id)->get() as $account) { $account->tokens()->delete(); }
             return ['reset' => true];
         }) : null;

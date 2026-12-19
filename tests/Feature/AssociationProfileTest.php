@@ -98,6 +98,7 @@ final class AssociationProfileTest extends AssociationTestCase
         DB::table('telegram_users')->where('id', $person)->update(['whatsapp' => '+970 599 123 456']);
         [$admin] = $this->actor();
         $code = $this->withToken($this->token($admin))->postJson('/api/v2/admin/association/beneficiaries/'.$person.'/enrollment-code')->assertOk()->json('data.code');
+        \Illuminate\Support\Facades\Schema::table('users', fn ($table) => $table->boolean('must_change_password')->default(true));
         $data = ['national_id' => '123456789', 'phone' => '970599123456', 'code' => $code, 'email' => 'enrollment@example.test',
             'password' => 'secure-test-password', 'password_confirmation' => 'secure-test-password'];
         $this->postJson('/api/v2/account/beneficiary-enrollment', [...$data, 'phone' => '970599000000'])->assertUnprocessable();
@@ -105,7 +106,8 @@ final class AssociationProfileTest extends AssociationTestCase
         $this->postJson('/api/v2/account/beneficiary-enrollment', $data)->assertOk();
         $this->postJson('/api/v2/account/beneficiary-enrollment', $data)->assertUnprocessable();
         $this->assertSame(1, User::where('telegram_user_id', $person)->count());
-        $this->postJson('/api/v2/account/login', ['email' => $data['email'], 'password' => $data['password']])->assertOk()->assertJsonPath('data.account.beneficiary_access', true);
+        $token = $this->postJson('/api/v2/account/login', ['email' => $data['email'], 'password' => $data['password']])->assertOk()->assertJsonPath('data.account.beneficiary_access', true)->json('data.token');
+        $this->withToken($token)->getJson('/api/v2/account/session')->assertOk();
     }
 
     public function test_email_password_recovery_uses_expiring_single_use_code(): void
