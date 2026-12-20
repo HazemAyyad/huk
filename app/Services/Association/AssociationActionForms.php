@@ -28,6 +28,7 @@ final class AssociationActionForms
         }
         if ($action === 'reactivate') { return [$text('reason', 'سبب إعادة التفعيل')]; }
         if ($action === 'unblock') { return [$text('reason', 'سبب رفع منع الإرسال')]; }
+        if ($action === 'purge') { return [$text('reason', 'سبب الحذف النهائي')]; }
         if ($action === 'confirm' && $module === 'meat') { return [$text('reason', 'ملاحظة الاستلام', false)]; }
         return [];
     }

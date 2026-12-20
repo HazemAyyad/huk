@@ -102,7 +102,9 @@ final class AssociationAdminController extends Controller
 
         $details = $this->entities->describe($module, $record);
         if ($record instanceof \App\Models\WheelchairRequest) { $details['_previous_wheelchair_benefit'] = $record->hasPreviousWheelchairBenefit(); }
-        return response()->json(['data' => [...$this->metadata($request, $grant, $module), ...($trashed ? ['can_edit' => false, 'actions' => ['restore']] : []), 'record' => $details]])->header('Cache-Control', 'no-store');
+        $deletedActions = ['restore'];
+        if ($this->access->allows($grant, $module, 'purge') && $record->getAttribute('deleted_at')) { $deletedActions[] = 'purge'; }
+        return response()->json(['data' => [...$this->metadata($request, $grant, $module), ...($trashed ? ['can_edit' => false, 'actions' => $deletedActions] : []), 'record' => $details]])->header('Cache-Control', 'no-store');
     }
 
     private function metadata(Request $request, object $grant, string $module): array

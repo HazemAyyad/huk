@@ -1848,7 +1848,7 @@ public function forceDelete($id)
     }
 
     try {
-        $user = TelegramUser::onlyTrashed()->find($id);
+        $user = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')->find($id);
 
         if (!$user) {
             return response()->json([
@@ -1859,22 +1859,7 @@ public function forceDelete($id)
 
         $userName = $user->full_name ?? $user->first_name ?? 'المستخدم';
 
-        DB::beginTransaction();
-        try {
-            // حذف العلاقات المرتبطة
-            $user->familyMembers()->forceDelete();
-            $user->notes()->forceDelete();
-            $user->categories()->detach();
-            
-            // حذف حساب المستخدم إذا وجد
-            if ($user->user) {
-                $user->user->forceDelete();
-            }
-
-            // الحذف النهائي
-            $user->forceDelete();
-
-            DB::commit();
+        app(\App\Services\Association\AssociationBeneficiaryPurge::class)->run((int) $id);
 
             \Log::warning('User force deleted', [
                 'user_id' => $id,
@@ -1887,11 +1872,8 @@ public function forceDelete($id)
                 'message' => "💥 تم حذف المستخدم \"{$userName}\" نهائياً"
             ]);
 
-        } catch (\Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
-
+    } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+        return response()->json(['status' => 'error', 'message' => 'تعذر حذف حساب المستفيد.'], $e->getStatusCode());
     } catch (\Throwable $e) {
         \Log::error('فشل الحذف النهائي', [
             'user_id' => $id,

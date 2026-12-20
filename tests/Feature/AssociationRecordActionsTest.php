@@ -10,6 +10,22 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationRecordActionsTest extends AssociationTestCase
 {
+    public function test_permanent_delete_requires_a_trashed_record_and_can_retry(): void
+    {
+        $person = $this->beneficiary($this->category());
+        [$admin] = $this->actor();
+        $this->withToken($this->token($admin));
+        $path = '/api/v2/admin/association/records/beneficiaries/'.$person;
+        $revision = $this->getJson($path)->assertOk()->json('data.record._revision');
+        $input = ['action' => 'purge', 'operation_id' => (string) Str::uuid(), 'expected_revision' => $revision, 'reason' => 'Approved permanent removal'];
+        $this->postJson($path.'/action', $input)->assertNotFound();
+        $this->postJson($path.'/action', [...$input, 'action' => 'delete', 'operation_id' => (string) Str::uuid()])->assertOk();
+        $input['expected_revision'] = $this->getJson($path.'?trashed=1')->assertOk()->json('data.record._revision');
+        $this->postJson($path.'/action', $input)->assertOk();
+        $this->postJson($path.'/action', $input)->assertOk();
+        $this->assertDatabaseMissing('telegram_users', ['id' => $person]);
+        $this->assertSame(1, DB::table('association_audit')->where('action', 'purge')->count());
+    }
     public function test_unblocking_requires_update_permission_and_records_the_staff_reason(): void
     {
         $category = $this->category();

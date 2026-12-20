@@ -18,15 +18,22 @@ final class AssociationActions
         if (in_array($action, ['invite', 'attend', 'benefit', 'confirm'], true)) {
             return app(AssociationLegacyActions::class)->run($account, $module, $id, $input);
         }
-        abort_if($action === 'unblock' && $module !== 'beneficiaries', 422, 'unsupported_record_action');
+        abort_if(in_array($action, ['unblock', 'purge'], true) && $module !== 'beneficiaries', 422, 'unsupported_record_action');
         $grant = $this->access->require($account, $module, $action === 'unblock' ? 'update' : $action);
-        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete', 'unblock'], true), 422, 'unsupported_record_action');
-        $this->records->query($module, $grant, [], $action === 'restore')->whereKey($id)->firstOrFail();
+        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete', 'unblock', 'purge'], true), 422, 'unsupported_record_action');
+        $trashed = in_array($action, ['restore', 'purge'], true);
+        if ($action !== 'purge') { $this->records->query($module, $grant, [], $trashed)->whereKey($id)->firstOrFail(); }
 
-        return $this->operations->run($account, "$module.$id.$action", $input, function () use ($account, $grant, $module, $id, $action, $input): array {
-            $record = $this->records->query($module, $grant, [], $action === 'restore')->whereKey($id)->lockForUpdate()->firstOrFail();
+        return $this->operations->run($account, "$module.$id.$action", $input, function () use ($account, $grant, $module, $id, $action, $input, $trashed): array {
+            $record = $this->records->query($module, $grant, [], $trashed)->whereKey($id)->lockForUpdate()->firstOrFail();
             $before = $this->records->revisionData($module, $record);
             $this->operations->expect($before, $input);
+            if ($action === 'purge') {
+                Validator::make($input, ['reason' => 'required|string|min:3|max:2000'])->validate();
+                app(AssociationBeneficiaryPurge::class)->run($id);
+                $this->operations->audit($account, $grant, $module, $id, 'purge', reason: $input['reason']);
+                return ['id' => $id, 'action' => $action];
+            }
             $columns = array_column($this->records->columns($module), 'name');
             if ($action === 'unblock') {
                 Validator::make($input, ['reason' => 'required|string|min:3|max:2000'])->validate();
@@ -86,8 +93,8 @@ final class AssociationActions
             $this->operations->audit($account, $grant, $module, $id, $action, $before, $this->records->revisionData($module, $record->fresh()), $input['reason'] ?? null);
 
             return ['id' => $id, 'action' => $action, ...($action === 'delete' ? [] : ['record' => $this->entities->describe($module, $record->fresh())])];
-        }, function () use ($grant, $module, $id): void {
-            $this->records->query($module, $grant, [], true)->whereKey($id)->firstOrFail();
+        }, function () use ($grant, $module, $id, $action): void {
+            if ($action !== 'purge') { $this->records->query($module, $grant, [], true)->whereKey($id)->firstOrFail(); }
         });
     }
 }

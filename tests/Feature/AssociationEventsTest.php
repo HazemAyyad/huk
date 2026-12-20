@@ -24,6 +24,23 @@ final class AssociationEventsTest extends AssociationTestCase
             ['operation_id' => (string) Str::uuid(), 'invitation_id' => $invitation, ...$extra]);
     }
 
+    public function test_offline_attendance_then_delivery_sync_once_after_event_ends(): void
+    {
+        [$person, , $invitation] = $this->invitation();
+        [$account] = $this->actor();
+        $this->withToken($this->token($account));
+        $scan = $this->postJson('/api/v2/admin/association/scan/attendance', ['code' => '123456789'])->assertOk()->json('data');
+        $offline = ['occurred_at' => now()->toIso8601String(), 'offline_permit' => $scan['events'][0]['offline_permit'], 'identity_hash' => $scan['beneficiary']['identity_hash']];
+        $this->travel(2)->days();
+        try {
+            $this->withToken($this->token($account));
+            $this->confirm('attendance', $invitation, $offline)->assertOk();
+            $this->confirm('delivery', $invitation, $offline)->assertOk()->assertJsonPath('data.delivered', true);
+            $this->confirm('delivery', $invitation, $offline)->assertOk()->assertJsonPath('data.already_applied', true);
+            $this->assertSame(1, DB::table('telegram_users')->where('id', $person)->value('benefit_count'));
+        } finally { $this->travelBack(); }
+    }
+
     public function test_delivery_requires_attendance_and_counts_only_once_across_distinct_operations(): void
     {
         [$person, , $invitation] = $this->invitation();

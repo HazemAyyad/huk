@@ -113,10 +113,12 @@ final class AssociationProfileTest extends AssociationTestCase
     public function test_email_password_recovery_uses_expiring_single_use_code(): void
     {
         config(['association.email_otp_enabled' => true]);
-        config(['mail.default' => 'smtp']);
+        config(['mail.default' => 'log', 'religious_account.recovery_mailer' => 'smtp']);
         [$owner] = $this->owner($this->category());
         $code = null;
-        \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->andReturnUsing(function ($text) use (&$code): void {
+        $mailer = \Mockery::mock(\Illuminate\Mail\Mailer::class);
+        \Illuminate\Support\Facades\Mail::shouldReceive('mailer')->once()->with('smtp')->andReturn($mailer);
+        $mailer->shouldReceive('raw')->once()->andReturnUsing(function ($text) use (&$code): void {
             preg_match('/\d{6}/', $text, $matches);
             $code = $matches[0];
         });
