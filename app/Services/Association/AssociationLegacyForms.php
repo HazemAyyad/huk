@@ -17,10 +17,10 @@ final class AssociationLegacyForms
         'orphans' => ['طلب كفالة الأيتام', 'Orphan application', 'guardians', 'user_id'],
         'amputation' => ['طلب حالة بتر', 'Amputation application', 'amputation_cases', 'user_id'],
         'housing' => ['طلب سكن تضامني', 'Solidarity housing', 'solidarity_housings', 'user_id'],
-        'breadwinner' => ['طلب أسرة فاقدة المعيل', 'Family without a breadwinner', 'families_without_breadwinner', 'user_id'],
+        'breadwinner' => ['طلب أسرة فاقدة المعيل', 'Family without a breadwinner', 'family_breadwinners', 'user_id'],
         'stranded' => ['طلب أسرة عالقة', 'Stranded family', 'stranded_families', 'user_id'],
         'injured' => ['طلب حالة جريح', 'Injured person', 'injured_cases', 'user_id'],
-        'patient' => ['طلب حالة مرضية', 'Patient application', 'sick_cases', 'user_id'],
+        'patient' => ['طلب حالة مرضية', 'Patient application', 'patient_cases', 'user_id'],
     ];
 
     public function __construct(private AssociationPortal $portal) {}

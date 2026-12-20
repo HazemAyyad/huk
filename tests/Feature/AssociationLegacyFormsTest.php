@@ -62,6 +62,21 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         }
     }
 
+    public function test_humanitarian_patient_and_breadwinner_use_the_actual_web_tables(): void
+    {
+        $account = $this->account();
+        foreach (['2025_12_29_021844_create_family_breadwinners_table', '2025_12_29_025036_create_patient_cases_table'] as $migration) {
+            (require database_path('migrations/'.$migration.'.php'))->up();
+        }
+        $this->withToken($this->personal($account));
+        $base = '/api/v2/association/legacy-forms';
+        $keys = array_column($this->getJson($base)->assertOk()->json('data.items'), 'key');
+        $this->assertContains('breadwinner', $keys);
+        $this->assertContains('patient', $keys);
+        $this->getJson($base.'/breadwinner')->assertOk()->assertJsonPath('data.read_only', false);
+        $this->getJson($base.'/patient')->assertOk()->assertJsonPath('data.read_only', false);
+    }
+
     public function test_official_egypt_locations_import_and_parent_lookup(): void
     {
         $account = $this->account();
