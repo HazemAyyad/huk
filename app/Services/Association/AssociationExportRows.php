@@ -13,6 +13,9 @@ final class AssociationExportRows
 
     public function dataset(AppAccount $account, string $module, object $grant, array $filter): array
     {
+        if ($module === 'beneficiaries' && ! empty($filter['identity_upload'])) {
+            return app(AssociationIdentityChecks::class)->dataset($account, $grant, $filter['identity_upload']);
+        }
         if ($module === 'usage') {
             $usage = app(AssociationReports::class)->usage($account);
             $rows = [];

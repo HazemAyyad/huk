@@ -26,7 +26,7 @@ final class AssociationExchangeController extends Controller
         $rules = ['q' => 'nullable|string|max:120', 'status' => 'nullable|string|max:80', 'from' => 'nullable|date', 'to' => 'nullable|date|after_or_equal:from', 'metadata' => 'sometimes|boolean', 'format' => 'sometimes|in:csv,xlsx'];
         $rules += array_fill_keys(array_keys(AssociationRecordRules::LOOKUPS), 'nullable|integer|min:1');
         $rules['form_id'] = 'nullable|integer|min:1';
-        if ($module === 'beneficiaries') { $rules += AssociationRecords::BENEFICIARY_FILTER_RULES; }
+        if ($module === 'beneficiaries') { $rules += AssociationRecords::BENEFICIARY_FILTER_RULES + ['identity_upload' => 'nullable|uuid']; }
         $filter = $request->validate($rules);
         $dataset = app(\App\Services\Association\AssociationExportRows::class)->dataset($request->user(), $module, $grant, $filter);
         $columns = $dataset['columns'];

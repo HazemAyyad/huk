@@ -139,6 +139,31 @@ final class AssociationExchangeTest extends AssociationTestCase
         $this->assertSame([$second, $first], array_column($export, 'id'));
     }
 
+    public function test_identity_check_reports_beneficiaries_and_family_without_revealing_other_categories(): void
+    {
+        Storage::fake('local');
+        $allowed = $this->category('Allowed');
+        $person = $this->beneficiary($allowed, '123456789');
+        $this->beneficiary($this->category('Hidden'), '987654321');
+        DB::table('telegram_users')->where('id', $person)->update(['benefit_count' => 4]);
+        DB::table('family_members')->insert(['telegram_user_id' => $person, 'full_name' => 'Family', 'national_id' => '123456788']);
+        foreach (['2026-10-15', '2026-12-01'] as $date) {
+            $event = DB::table('events')->insertGetId(['name' => 'Benefit event', 'event_date' => $date]);
+            DB::table('message_logs')->insert(['telegram_user_id' => $person, 'event_id' => $event, 'message' => 'Invite', 'message_type' => 'invitation']);
+        }
+        [$account] = $this->actor(['admin.enter', 'association.enter', 'association.beneficiaries.export', 'association.beneficiaries.import'], 'checker', false, [$allowed]);
+        [$other] = $this->actor();
+        $upload = $this->sheet($account, "الاسم,رقم الهوية\nPerson,123456789\nFamily,123456788\nHidden,987654321\nNo ID,\n");
+        $foreign = $this->sheet($other, "name,national_id\nOther,123456789\n");
+        $this->withToken($this->token($account));
+        $base = self::BASE.'exports/beneficiaries?metadata=1&format=xlsx&identity_upload=';
+        $rows = $this->getJson($base.$upload)->assertOk()->assertJsonPath('data.rows', 4)->json('data.sample');
+        $this->assertSame(['صاحب الطلب', 'مرافق', 'غير موجود', 'لا يوجد رقم هوية'], array_column($rows, 'نوع المطابقة'));
+        $this->assertSame([4, 4, 'غير موجود', 'غير متوفر'], array_column($rows, 'عدد الاستفادة'));
+        $this->assertSame(['01/12/2026', '01/12/2026', 'غير موجود', 'غير متوفر'], array_column($rows, 'تاريخ آخر فعالية'));
+        $this->getJson($base.$foreign)->assertNotFound();
+    }
+
     public function test_delivery_import_is_scoped_and_counts_each_benefit_once(): void
     {
         Storage::fake('local');
