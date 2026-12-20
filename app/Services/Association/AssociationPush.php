@@ -34,7 +34,7 @@ class AssociationPush extends ReligiousPush
                     ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', [
                         'message' => [
                             'token' => Crypt::decryptString($device->fcm_token),
-                            'notification' => ['title' => 'حق', 'body' => 'مكالمة صوتية واردة'],
+                            'notification' => ['title' => 'حق', 'body' => '↙ مكالمة صوتية واردة'],
                             'data' => ['kind' => 'haq.voice.v1', 'account_id' => (string) $device->account_id,
                                 'call_id' => $callId, 'thread_id' => (string) $threadId,
                                 'staff' => (int) $owner === (int) $device->account_id ? '0' : '1'],

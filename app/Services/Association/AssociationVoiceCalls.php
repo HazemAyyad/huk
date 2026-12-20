@@ -57,6 +57,9 @@ final class AssociationVoiceCalls
         [$call, $participant] = $this->participant($account, $id);
         return ['id' => $call->id, 'thread_id' => $call->thread_id, 'status' => $call->status,
             'participant_status' => $participant->status, 'caller_id' => $call->caller_id,
+            'ringing_confirmed' => DB::table('association_call_participants')->where('call_id', $id)->where('status', 'ringing')->exists(),
+            'answered_at' => $call->answered_at ? \Illuminate\Support\Carbon::parse($call->answered_at)->toIso8601String() : null,
+            'duration_seconds' => (int) $call->duration_seconds,
             'ring_expires_at' => \Illuminate\Support\Carbon::parse($call->ringing_at)
                 ->addSeconds((int) config('association.call_ring_seconds'))->toIso8601String()];
     }
@@ -98,16 +101,22 @@ final class AssociationVoiceCalls
             $mine = (clone $states)->where('account_id', $account->id);
             $now = now();
             $values = [];
-            if ($action === 'accept') {
-                abort_unless(! $caller && in_array($participant->status, ['invited', 'accepted'], true), 409);
+            if ($action === 'ring') {
+                abort_if($caller, 409);
+                if ($participant->status !== 'invited') {
+                    return $this->show($account, $id);
+                }
+                $mine->update(['status' => 'ringing', 'updated_at' => $now]);
+            } elseif ($action === 'accept') {
+                abort_unless(! $caller && in_array($participant->status, ['invited', 'ringing', 'accepted'], true), 409);
                 $mine->update(['status' => 'accepted', 'updated_at' => $now]);
                 if ($call->status === 'ringing') {
                     $values = ['status' => 'active', 'answered_at' => $now];
                 }
             } elseif ($action === 'reject') {
-                abort_unless(! $caller && in_array($participant->status, ['invited', 'rejected'], true), 409);
+                abort_unless(! $caller && in_array($participant->status, ['invited', 'ringing', 'rejected'], true), 409);
                 $mine->update(['status' => 'rejected', 'updated_at' => $now]);
-                if ($call->status === 'ringing' && ! (clone $states)->where('status', 'invited')->exists()) {
+                if ($call->status === 'ringing' && ! (clone $states)->whereIn('status', ['invited', 'ringing'])->exists()) {
                     $values = ['status' => 'rejected', 'ended_at' => $now];
                 }
             } else {

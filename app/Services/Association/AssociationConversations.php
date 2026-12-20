@@ -88,10 +88,21 @@ final class AssociationConversations
             $data['voice_call'] = DB::table('association_calls as c')
                 ->join('association_call_participants as p', 'p.call_id', '=', 'c.id')
                 ->where('c.thread_id', $thread->id)->where('p.account_id', $account->id)
-                ->whereIn('c.status', ['ringing', 'active'])->whereIn('p.status', ['caller', 'invited', 'accepted'])
+                ->whereIn('c.status', ['ringing', 'active'])->whereIn('p.status', ['caller', 'invited', 'ringing', 'accepted'])
                 ->where(function ($query): void {
                     $query->where('c.status', 'active')->orWhere('c.ringing_at', '>', now()->subSeconds((int) config('association.call_ring_seconds')));
                 })->latest('c.created_at')->first(['c.id', 'c.status', 'p.status as participant_status']);
+            $data['voice_history'] = DB::table('association_calls as c')
+                ->join('association_call_participants as p', 'p.call_id', '=', 'c.id')
+                ->where('c.thread_id', $thread->id)->where('p.account_id', $account->id)
+                ->latest('c.created_at')->limit(30)
+                ->get(['c.id', 'c.caller_id', 'c.status', 'c.ringing_at', 'c.answered_at', 'c.ended_at', 'c.duration_seconds', 'p.status as participant_status'])
+                ->map(function ($call) {
+                    if ($call->status === 'ringing' && \Illuminate\Support\Carbon::parse($call->ringing_at)->lessThanOrEqualTo(now()->subSeconds((int) config('association.call_ring_seconds')))) {
+                        $call->status = 'missed';
+                    }
+                    return $call;
+                });
         }
         $data['unread'] = DB::table('association_thread_messages')->where('thread_id', $thread->id)->where('id', '>', $member->read_through)->where('account_id', '!=', $account->id)->count();
         $data['members'] = [];

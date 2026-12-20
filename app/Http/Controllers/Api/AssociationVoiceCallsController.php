@@ -25,7 +25,7 @@ final class AssociationVoiceCallsController extends Controller
 
     public function respond(Request $request, string $call, AssociationVoiceCalls $calls)
     {
-        $data = $request->validate(['action' => 'required|in:accept,reject,leave']);
+        $data = $request->validate(['action' => 'required|in:ring,accept,reject,leave']);
         return response()->json(['data' => $calls->respond($request->user(), $call, $data['action'])]);
     }
 }
