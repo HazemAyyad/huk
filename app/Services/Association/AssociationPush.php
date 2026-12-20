@@ -26,26 +26,51 @@ class AssociationPush extends ReligiousPush
         }
         try {
             $owner = DB::table('association_threads')->where('id', $threadId)->value('owner_account_id');
+            $callerId = DB::table('association_calls')->where('id', $callId)->value('caller_id');
+            $caller = AppAccount::find($callerId);
+            $callerName = $caller?->user_id ? \App\Models\User::whereKey($caller->user_id)->value('name') : null;
             $token = $this->accessToken();
             $devices = DB::table('association_devices')->whereIn('account_id', $accounts)
-                ->whereNull('revoked_at')->whereNotNull('fcm_token')->get(['account_id', 'fcm_token']);
-            Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => $devices->map(fn ($device) =>
-                $pool->withToken($token)->connectTimeout(2)->timeout(4)
-                    ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', [
-                        'message' => [
-                            'token' => Crypt::decryptString($device->fcm_token),
-                            'notification' => ['title' => 'حق', 'body' => '↙ مكالمة صوتية واردة'],
-                            'data' => ['kind' => 'haq.voice.v1', 'account_id' => (string) $device->account_id,
-                                'call_id' => $callId, 'thread_id' => (string) $threadId,
-                                'staff' => (int) $owner === (int) $device->account_id ? '0' : '1'],
-                            'android' => ['priority' => 'HIGH', 'ttl' => '45s', 'notification' => [
-                                'channel_id' => 'haq_voice_calls', 'tag' => 'haq-call-'.$callId, 'sound' => 'default',
-                            ]],
-                        ],
-                    ])
-            )->all());
+                ->whereNull('revoked_at')->whereNotNull('fcm_token')->get();
+            foreach ($devices as $device) {
+                $data = ['kind' => 'haq.voice.v1', 'account_id' => (string) $device->account_id,
+                    'call_id' => $callId, 'thread_id' => (string) $threadId, 'caller_name' => $callerName ?: 'حق',
+                    'staff' => (int) $owner === (int) $device->account_id ? '0' : '1',
+                    'invitation' => Crypt::encryptString(json_encode(['call' => $callId, 'account' => $device->account_id,
+                        'device' => $device->id, 'push' => $device->fcm_hash, 'until' => now()->addSeconds((int) config('association.call_ring_seconds'))->timestamp,
+                        'end_until' => now()->addHours(4)->timestamp], JSON_THROW_ON_ERROR))];
+                if ($device->platform === 'ios' && $device->native_voice && $device->voip_token && $this->sendVoip($device->voip_token, $data)) {
+                    continue;
+                }
+                $message = ['token' => Crypt::decryptString($device->fcm_token), 'data' => $data,
+                    'android' => ['priority' => 'HIGH', 'ttl' => '45s']];
+                if ($device->platform !== 'android' || ! $device->native_voice) {
+                    $message['notification'] = ['title' => 'حق', 'body' => '↙ مكالمة صوتية واردة'];
+                    $message['android']['notification'] = ['channel_id' => 'haq_voice_calls', 'tag' => 'haq-call-'.$callId, 'sound' => 'default'];
+                }
+                Http::withToken($token)->connectTimeout(2)->timeout(4)
+                    ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', ['message' => $message]);
+            }
         } catch (\Throwable $error) {
             \Illuminate\Support\Facades\Log::notice('Voice call notification unavailable', ['exception_type' => $error::class]);
+        }
+    }
+
+    private function sendVoip(string $encryptedToken, array $data): bool
+    {
+        $path = config('association.voice.apns_key_path');
+        $keyId = config('association.voice.apns_key_id');
+        $team = config('association.voice.apns_team_id');
+        if (! $path || ! is_readable($path) || ! $keyId || ! $team) { return false; }
+        try {
+            $jwt = \Firebase\JWT\JWT::encode(['iss' => $team, 'iat' => now()->timestamp], file_get_contents($path), 'ES256', $keyId);
+            $host = config('association.voice.apns_sandbox') ? 'api.sandbox.push.apple.com' : 'api.push.apple.com';
+            $response = Http::withToken($jwt)->withOptions(['version' => 2.0])->connectTimeout(2)->timeout(4)
+                ->withHeaders(['apns-topic' => config('association.voice.apns_topic'), 'apns-push-type' => 'voip', 'apns-priority' => '10', 'apns-expiration' => '0'])
+                ->post('https://'.$host.'/3/device/'.Crypt::decryptString($encryptedToken), ['aps' => (object) [], ...$data]);
+            return $response->successful();
+        } catch (\Throwable) {
+            return false;
         }
     }
 

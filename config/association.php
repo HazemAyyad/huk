@@ -28,6 +28,11 @@ return [
         'test_accounts' => array_values(array_filter(array_map('intval', explode(',', (string) env('HAQ_VOICE_TEST_ACCOUNTS', ''))))),
         'agora_app_id' => env('HAQ_AGORA_APP_ID'),
         'agora_certificate' => env('HAQ_AGORA_APP_CERTIFICATE'),
+        'apns_key_path' => env('HAQ_VOIP_APNS_KEY_PATH'),
+        'apns_key_id' => env('HAQ_VOIP_APNS_KEY_ID'),
+        'apns_team_id' => env('HAQ_VOIP_APNS_TEAM_ID'),
+        'apns_topic' => env('HAQ_VOIP_APNS_TOPIC', 'com.haqfoundation.haqApp.voip'),
+        'apns_sandbox' => (bool) env('HAQ_VOIP_APNS_SANDBOX', false),
     ],
     'rtc' => [
         'driver' => env('HAQ_RTC_DRIVER', 'livekit'),

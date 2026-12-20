@@ -11,6 +11,7 @@ use App\Http\Middleware\ReligiousAccountOnly;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
+    Route::post('association/voice-invitations/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'invitation'])->whereUuid('call');
     Route::post('mosques/nearby', NearbyMosquesController::class)->middleware('throttle:10,1,mosques');
     Route::post('account/login', [Session::class, 'login'])->middleware('throttle:10,1');
     Route::post('account/beneficiary-enrollment', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enroll'])->middleware('throttle:5,1,beneficiary-enrollment');

@@ -32,6 +32,7 @@ abstract class AssociationTestCase extends TestCase
         $this->legacyTables();
         (require database_path('migrations/2026_11_18_010000_create_association_app_workspace.php'))->up();
         (require database_path('migrations/2026_12_19_010000_create_association_profile_requests.php'))->up();
+        (require database_path('migrations/2026_12_20_060000_add_native_voice_to_association_devices.php'))->up();
     }
 
     protected function tearDown(): void

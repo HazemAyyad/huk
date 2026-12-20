@@ -23,7 +23,8 @@ final class AssociationDevices
     public function register(AppAccount $account, PersonalAccessToken $token, array $input): array
     {
         $data = Validator::make($input, ['installation_id' => 'required|uuid', 'label' => 'nullable|string|max:150', 'platform' => 'required|in:android,ios,macos,windows,linux,web',
-            'fcm_token' => 'sometimes|nullable|string|min:20|max:4096'])->validate();
+            'fcm_token' => 'sometimes|nullable|string|min:20|max:4096',
+            'native_voice' => 'sometimes|boolean', 'voip_token' => 'sometimes|nullable|string|regex:/^[a-fA-F0-9]{64,256}$/'])->validate();
         return DB::transaction(function () use ($account, $token, $data): array {
             AppAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
             $policy = DB::table('association_account_policies')->where('account_id', $account->id)->first();
@@ -44,6 +45,12 @@ final class AssociationDevices
                 }
                 $values['fcm_token'] = $data['fcm_token'] ? Crypt::encryptString($data['fcm_token']) : null;
                 $values['fcm_hash'] = $fcmHash;
+            }
+            if (array_key_exists('native_voice', $data)) {
+                $values['native_voice'] = $data['native_voice'] && in_array($data['platform'], ['android', 'ios'], true);
+            }
+            if (array_key_exists('voip_token', $data)) {
+                $values['voip_token'] = $data['platform'] === 'ios' && $data['voip_token'] ? Crypt::encryptString($data['voip_token']) : null;
             }
             if ($row) { $id = $row->id; DB::table('association_devices')->where('id', $id)->update($values); }
             else { $id = DB::table('association_devices')->insertGetId([...$values, 'account_id' => $account->id, 'device_hash' => $hash, 'created_at' => now()]); }

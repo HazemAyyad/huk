@@ -322,9 +322,12 @@ final class AssociationConversations
             $member = DB::table('association_thread_members')->where('thread_id', $id)->where('account_id', $account->id)->where('active', true)->lockForUpdate()->first() ?? abort(404);
             $read = min($max, max((int) $member->read_through, $data['read_through'] ?? 0));
             $delivered = min($max, max((int) $member->delivered_through, $data['delivered_through'] ?? 0, $read));
-            DB::table('association_thread_members')->where('id', $member->id)->update(['read_through' => $read, 'delivered_through' => $delivered,
-                'typing_until' => ! empty($data['typing']) && $this->canSend($account, $thread) ? now()->addSeconds(15) : null, 'updated_at' => now()]);
-            if ($read > (int) $member->read_through || $delivered > (int) $member->delivered_through) {
+            $values = ['read_through' => $read, 'delivered_through' => $delivered, 'updated_at' => now()];
+            if (array_key_exists('typing', $data)) {
+                $values['typing_until'] = $data['typing'] && $this->canSend($account, $thread) ? now()->addSeconds(15) : null;
+            }
+            DB::table('association_thread_members')->where('id', $member->id)->update($values);
+            if ($read > (int) $member->read_through || $delivered > (int) $member->delivered_through || array_key_exists('typing', $data)) {
                 $peers = DB::table('association_thread_members')->where('thread_id', $id)->where('active', true)
                     ->where('account_id', '!=', $account->id)->pluck('account_id')->all();
                 DB::afterCommit(fn () => app(AssociationChatLive::class)->changed($peers));

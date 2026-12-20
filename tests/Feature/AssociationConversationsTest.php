@@ -30,6 +30,11 @@ final class AssociationConversationsTest extends AssociationTestCase
         config(['association.voice.agora_app_id' => str_repeat('a', 32), 'association.voice.agora_certificate' => str_repeat('b', 32)]);
         $this->postJson('/api/v2/association/voice-calls/'.$call.'/media')->assertConflict();
         $this->withToken($this->token($other))->getJson($staffUrl)->assertNotFound();
+        $device = DB::table('association_devices')->insertGetId(['account_id' => $staff->id, 'device_hash' => str_repeat('c', 64), 'platform' => 'android', 'fcm_token' => 'encrypted', 'fcm_hash' => str_repeat('a', 64), 'native_voice' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $invitation = \Illuminate\Support\Facades\Crypt::encryptString(json_encode(['call' => $call, 'account' => $staff->id, 'device' => $device, 'push' => str_repeat('a', 64), 'until' => now()->addMinute()->timestamp], JSON_THROW_ON_ERROR));
+        $this->postJson('/api/v2/association/voice-invitations/'.$call, ['action' => 'ring', 'invitation' => 'invalid'])->assertForbidden();
+        $this->postJson('/api/v2/association/voice-invitations/'.$call, ['action' => 'ring', 'invitation' => $invitation])
+            ->assertOk()->assertJsonPath('data.ringing_confirmed', true);
         $this->withToken($this->token($staff))->postJson($staffUrl, ['action' => 'ring'])
             ->assertOk()->assertJsonPath('data.participant_status', 'ringing')->assertJsonPath('data.ringing_confirmed', true);
         $this->withToken($ownerToken)->getJson('/api/v2/association/voice-calls/'.$call)
