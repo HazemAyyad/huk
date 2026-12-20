@@ -10,6 +10,34 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationConversationsTest extends AssociationTestCase
 {
+    public function test_live_chat_signs_only_the_authenticated_accounts_private_channel(): void
+    {
+        config(['association.chat_live' => [
+            'enabled' => true, 'app_id' => '1234', 'key' => 'test-public-key',
+            'secret' => 'test-private-secret', 'cluster' => 'eu',
+        ]]);
+        $owner = $this->owner($this->category());
+        [$staff] = $this->actor();
+        $path = '/api/v2/association/threads/live';
+        $channel = 'private-hak-chat-'.$owner->id;
+        $input = ['socket_id' => '123.456', 'channel_name' => $channel];
+
+        $this->getJson($path)->assertUnauthorized();
+        $this->withToken($this->personal($owner))->getJson($path)->assertOk()
+            ->assertJsonPath('data.channel', $channel)->assertJsonMissingPath('data.secret');
+        $this->postJson($path, $input)->assertOk()->assertJsonStructure(['data' => ['auth']]);
+        $this->postJson($path, [...$input, 'channel_name' => 'private-hak-chat-'.$staff->id])->assertForbidden();
+        $this->postJson($path, [...$input, 'socket_id' => 'invalid'])->assertUnprocessable();
+
+        $this->app['auth']->forgetGuards();
+        $adminPath = '/api/v2/admin/association/threads/live';
+        $this->withToken($this->token($staff))->getJson($adminPath)->assertOk()
+            ->assertJsonPath('data.channel', 'private-hak-chat-'.$staff->id);
+        $this->postJson($adminPath, $input)->assertForbidden();
+        config(['association.chat_live.enabled' => false]);
+        $this->getJson($adminPath)->assertOk()->assertJsonPath('data.enabled', false);
+    }
+
     public function test_support_category_is_visible_and_routable_only_to_eligible_accounts(): void
     {
         $scope = $this->category();

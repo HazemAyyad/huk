@@ -283,6 +283,8 @@ final class AssociationConversations
             // Targeted generic inbox entries avoid exposing private message text.
             $this->notifications->system($recipients, $account->user_id, $thread->kind === 'support' ? 'رد جديد على تذكرة الدعم' : 'رسالة جديدة', 'وصلت رسالة جديدة إلى حسابك.', ['type' => 'thread', 'id' => $id]);
 
+            DB::afterCommit(fn () => app(AssociationChatLive::class)->changed([...$recipients, $account->id]));
+
             return ['message_id' => $message, 'thread_id' => $id];
         }, fn () => $this->thread($account, $id));
     }

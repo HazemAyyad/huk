@@ -16,6 +16,13 @@ return [
     'call_ring_seconds' => 60,
     'email_otp_enabled' => (bool) env('HAQ_ASSOCIATION_EMAIL_OTP_ENABLED', false),
     'beneficiary_allowed_countries' => ['PS', 'EG', 'PK', 'TR'],
+    'chat_live' => [
+        'enabled' => (bool) env('HAQ_CHAT_PUSHER_ENABLED', false),
+        'app_id' => env('HAQ_CHAT_PUSHER_APP_ID'),
+        'key' => env('HAQ_CHAT_PUSHER_KEY'),
+        'secret' => env('HAQ_CHAT_PUSHER_SECRET'),
+        'cluster' => env('HAQ_CHAT_PUSHER_CLUSTER'),
+    ],
     'rtc' => [
         'driver' => env('HAQ_RTC_DRIVER', 'livekit'),
         'url' => env('LIVEKIT_URL'),

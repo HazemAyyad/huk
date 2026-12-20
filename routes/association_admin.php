@@ -27,6 +27,7 @@ Route::prefix('association')->group(function (): void {
     Route::get('conversation-beneficiaries', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'beneficiaryAccounts']);
     Route::post('chat/grants', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'grant']);
     Route::post('chat/threads', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'create']);
+    Route::match(['get', 'post'], 'threads/live', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'live'])->middleware('throttle:30,1');
     Route::get('threads/{thread}', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'show'])->whereNumber('thread');
     Route::post('threads/{thread}/messages', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'send'])->whereNumber('thread');
     Route::post('threads/{thread}/presence', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'presence'])->whereNumber('thread');

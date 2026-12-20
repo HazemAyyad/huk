@@ -10,6 +10,21 @@ use Illuminate\Http\Request;
 final class AssociationConversationsController extends Controller
 {
     public function __construct(private AssociationConversations $conversations) {}
+    public function live(Request $request, \App\Services\Association\AssociationChatLive $live)
+    {
+        if ($request->isMethod('GET')) {
+            return response()->json(['data' => $live->configuration($request->user())])->header('Cache-Control', 'no-store');
+        }
+
+        $data = $request->validate([
+            'socket_id' => ['required', 'string', 'max:64', 'regex:/^\d+\.\d+$/D'],
+            'channel_name' => 'required|string|max:100',
+        ]);
+
+        return response()->json(['data' => $live->authorize($request->user(), $data['socket_id'], $data['channel_name'])])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function index(Request $request, string $module)
     {
         $filter = $request->validate(['q' => 'nullable|string|max:120', 'status' => 'nullable|in:open,closed', 'archived' => 'sometimes|boolean', 'page' => 'nullable|integer|min:1']);

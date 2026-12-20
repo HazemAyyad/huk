@@ -41,6 +41,7 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
         Route::post('association/chat/start', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'ownerStart']);
         Route::get('association/support/categories', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'supportCategories']);
         Route::post('association/support/start', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'openSupport']);
+        Route::match(['get', 'post'], 'association/threads/live', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'live'])->middleware('throttle:30,1');
         Route::get('association/threads/{thread}', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'show'])->whereNumber('thread');
         Route::post('association/threads/{thread}/messages', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'send'])->whereNumber('thread');
         Route::post('association/threads/{thread}/presence', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'presence'])->whereNumber('thread');
