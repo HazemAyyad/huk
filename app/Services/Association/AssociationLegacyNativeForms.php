@@ -120,7 +120,18 @@ final class AssociationLegacyNativeForms
         $initial = ['full_name' => $person->full_name, 'national_id' => $person->national_id, 'phone' => $person->egypt_number,
             'whatsapp' => $person->whatsapp, 'address' => $person->address, 'birth_date' => $person->birth_date];
         $family = $person->familyMembers()->get(['id', 'full_name', 'national_id']);
-        return ['form' => $item, 'fields' => $fields, 'groups' => array_values($groups), 'initial' => (object) array_intersect_key($initial, $rules),
+        $record = $item['status'] !== null ? $this->legacy->record($account, $person, $form) : null;
+        $answers = [];
+        if ($record) {
+            foreach ($fields as $field) {
+                $key = $field['key'];
+                if (in_array($field['type'], ['file', 'lookup', 'location'], true) || ! isset($record->{$key}) || $record->{$key} === '') {
+                    continue;
+                }
+                $answers[$key] = (string) $record->{$key};
+            }
+        }
+        return ['form' => $item, 'fields' => $fields, 'groups' => array_values($groups), 'initial' => (object) array_intersect_key($initial, $rules), 'answers' => (object) $answers,
             'family' => $family->map(fn ($member) => ['id' => $member->id, 'label' => $member->full_name, 'national_id' => $member->national_id]),
             'read_only' => ! $item['can_submit']];
     }

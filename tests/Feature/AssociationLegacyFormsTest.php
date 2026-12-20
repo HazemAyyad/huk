@@ -131,7 +131,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
 
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson($path)->assertOk()
-            ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')
+            ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')->assertJsonPath('data.answers.disease_name', 'Test')
             ->assertJsonPath('data.read_only', true);
     }
 

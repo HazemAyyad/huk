@@ -37,16 +37,29 @@ final class AssociationLegacyForms
         return true;
     }
 
+    public function record(AppAccount $account, object $person, string $form): ?object
+    {
+        [, , $table, $owner] = self::FORMS[$form];
+        $ownerId = match ($owner) {
+            'user_id' => $account->user_id,
+            'telegram_user_id' => $person->id,
+            default => $person->national_id,
+        };
+        $query = DB::table($table)->where($owner, $ownerId);
+        if (Schema::hasColumn($table, 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
+
+        return $query->latest('id')->first();
+    }
+
     public function items(AppAccount $account): array
     {
         $person = $this->portal->person($account);
         $items = [];
         foreach (self::FORMS as $key => [$title, $english, $table, $owner]) {
             if (! Schema::hasTable($table)) { continue; }
-            $ownerId = match ($owner) { 'user_id' => $account->user_id, 'telegram_user_id' => $person->id, default => $person->national_id };
-            $query = DB::table($table)->where($owner, $ownerId);
-            if (Schema::hasColumn($table, 'deleted_at')) { $query->whereNull('deleted_at'); }
-            $record = $query->latest('id')->first();
+            $record = $this->record($account, $person, $key);
             $eligible = $this->eligible($key, $person);
             if (! $eligible && ! $record) { continue; }
             $status = $record ? ($record->status ?? 'submitted') : null;
