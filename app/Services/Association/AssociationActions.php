@@ -19,8 +19,8 @@ final class AssociationActions
             return app(AssociationLegacyActions::class)->run($account, $module, $id, $input);
         }
         abort_if(in_array($action, ['unblock', 'purge'], true) && $module !== 'beneficiaries', 422, 'unsupported_record_action');
-        $grant = $this->access->require($account, $module, $action === 'unblock' ? 'update' : $action);
-        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete', 'unblock', 'purge'], true), 422, 'unsupported_record_action');
+        $grant = $this->access->require($account, $module, in_array($action, ['unblock', 'request_correction'], true) ? 'update' : $action);
+        abort_unless(in_array($action, ['delete', 'restore', 'review', 'reactivate', 'complete', 'unblock', 'purge', 'request_correction'], true), 422, 'unsupported_record_action');
         $trashed = in_array($action, ['restore', 'purge'], true);
         if ($action !== 'purge') { $this->records->query($module, $grant, [], $trashed)->whereKey($id)->firstOrFail(); }
 
@@ -35,7 +35,16 @@ final class AssociationActions
                 return ['id' => $id, 'action' => $action];
             }
             $columns = array_column($this->records->columns($module), 'name');
-            if ($action === 'unblock') {
+            if ($action === 'request_correction') {
+                $form = AssociationLegacyForms::MODULES[$module] ?? abort(422, 'unsupported_record_action');
+                $fields = app(AssociationLegacyNativeForms::class)->correctionFields($form, $columns);
+                $data = Validator::make($input, ['field' => ['required', \Illuminate\Validation\Rule::in(array_keys($fields))],
+                    'reason' => 'required|string|min:3|max:2000'])->validate();
+                abort_if(AssociationLegacyForms::correction($form, $id), 409, 'correction_already_requested');
+                DB::table('association_legacy_corrections')->updateOrInsert(['form' => $form, 'record_id' => $id],
+                    ['field' => $data['field'], 'revision' => (string) \Illuminate\Support\Str::uuid(), 'reason' => $data['reason'], 'requested_by' => $grant->staff_id,
+                        'resolved_at' => null, 'created_at' => now(), 'updated_at' => now()]);
+            } elseif ($action === 'unblock') {
                 Validator::make($input, ['reason' => 'required|string|min:3|max:2000'])->validate();
                 abort_unless($record->is_blocked, 409, 'beneficiary_already_unblocked');
                 $values = ['is_blocked' => false, 'blocked_reason' => null, 'spam_count' => 0, 'is_completed' => false, 'updated_by' => $grant->staff_id];
@@ -67,6 +76,8 @@ final class AssociationActions
                 abort_unless($module === 'reminders', 422);
                 $record->forceFill(['completed_for_month' => now()->format('Y-m')])->save();
             } elseif ($action === 'review') {
+                $form = AssociationLegacyForms::MODULES[$module] ?? null;
+                abort_if($form && AssociationLegacyForms::correction($form, $id), 409, 'correction_already_requested');
                 if (str_starts_with($module, 'cases-')) {
                     $rules = [];
                     foreach (app(AssociationActionForms::class)->fields($module, 'review') as $field) {

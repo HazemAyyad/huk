@@ -104,6 +104,10 @@ final class AssociationAdminController extends Controller
         $record = $this->records->query($module, $grant, [], $trashed)->whereKey($id)->firstOrFail();
 
         $details = $this->entities->describe($module, $record);
+        $legacy = \App\Services\Association\AssociationLegacyForms::MODULES[$module] ?? null;
+        if ($legacy && ! $trashed) {
+            $details['_correction_pending'] = \App\Services\Association\AssociationLegacyForms::correction($legacy, $id) !== null;
+        }
         if ($record instanceof \App\Models\WheelchairRequest) { $details['_previous_wheelchair_benefit'] = $record->hasPreviousWheelchairBenefit(); }
         $deletedActions = ['restore'];
         if ($this->access->allows($grant, $module, 'purge') && $record->getAttribute('deleted_at')) { $deletedActions[] = 'purge'; }
@@ -124,6 +128,10 @@ final class AssociationAdminController extends Controller
         }
 
         $actions = array_values(array_filter($definition['actions'], fn ($action) => $this->access->allows($grant, $module, $action)));
+        if (in_array('update', $actions, true) &&
+            app(\App\Services\Association\AssociationActionForms::class)->fields($module, 'request_correction') !== []) {
+            $actions[] = 'request_correction';
+        }
         if ($module === 'beneficiaries' && in_array('update', $actions, true)) { $actions[] = 'unblock'; }
         return ['module' => $module, 'title' => $definition['title'], 'title_en' => $definition['english'],
             ...$module === 'meat' ? ['registration_open' => app(\App\Services\Association\MeatRegistrationAvailability::class)->status() === 'open'] : [],

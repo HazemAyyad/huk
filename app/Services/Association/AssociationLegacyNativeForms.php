@@ -100,6 +100,61 @@ final class AssociationLegacyNativeForms
             'condition' => $condition, 'options' => array_map(fn ($value) => ['value' => $value, 'label' => $values[$value] ?? Str::headline($value), 'label_en' => $value === '1' ? 'Yes' : ($value === '0' ? 'No' : Str::headline($value))], $options)];
     }
 
+    public function correctionFields(string $form, array $columns): array
+    {
+        $allowed = ['notes', 'address', 'detailed_address', 'phone', 'phone2', 'main_phone',
+            'additional_phone', 'primary_phone', 'secondary_phone', 'whatsapp', 'full_name',
+            'wife_phone', 'head_phone', 'guardian_phone', 'medical_condition', 'health_description', 'relationship_to_case',
+            'monthly_income', 'phone_egypt', 'phone_egypt_2', 'head_main_phone', 'head_additional_phone', 'injury_reason'];
+        if ($form === 'orphan-details') {
+            $allowed[] = 'orphan_status';
+        }
+        $fields = [];
+        foreach ($this->rules($form, Request::create('/')) as $key => $rules) {
+            if (in_array($key, $allowed, true) && in_array($key, $columns, true)) {
+                $fields[$key] = $this->field($key, $rules);
+            }
+        }
+
+        return $fields;
+    }
+
+    private function correct(object $record, string $form, object $correction, Request $request): array
+    {
+        $module = array_search($form, AssociationLegacyForms::MODULES, true);
+        $table = app(AssociationRecords::class)->model($module)->getTable();
+        $key = $correction->field;
+        $rules = $this->rules($form, $request);
+        $fields = $this->correctionFields($form, array_keys((array) $record));
+        abort_unless(isset($fields[$key]) && $request->exists($key), 422, 'correction_field_required');
+        abort_if(array_diff(array_keys($request->all()), [$key, 'correction_revision']) !== [], 422, 'unexpected_correction_field');
+        abort_unless($request->input('correction_revision') === $correction->revision, 409, 'stale_correction_request');
+        $data = Validator::make($request->only($key), [$key => $rules[$key]])->validate();
+
+        return DB::transaction(function () use ($table, $record, $form, $correction, $data): array {
+            $query = DB::table($table)->where('id', $record->id);
+            $locked = $query->lockForUpdate()->first() ?? abort(404);
+            foreach (['user_id', 'telegram_user_id', 'national_id'] as $owner) {
+                abort_unless(($locked->{$owner} ?? null) === ($record->{$owner} ?? null), 409);
+            }
+            $current = DB::table('association_legacy_corrections')->where('id', $correction->id)
+                ->whereNull('resolved_at')->lockForUpdate()->first();
+            abort_unless($current && $current->revision === $correction->revision, 409);
+            $changes = [...$data, 'updated_at' => now()];
+            if (isset($record->is_reviewed)) {
+                $changes['is_reviewed'] = false;
+            }
+            if (isset($record->status)) {
+                $changes['status'] = 'pending';
+            }
+            $query->update($changes);
+            DB::table('association_legacy_corrections')->where('id', $correction->id)
+                ->update(['resolved_at' => now(), 'updated_at' => now()]);
+
+            return ['submitted' => true, 'status' => 'pending'];
+        });
+    }
+
     public function schema(AppAccount $account, string $form): array
     {
         $person = $this->portal->person($account);
@@ -131,7 +186,15 @@ final class AssociationLegacyNativeForms
                 $answers[$key] = (string) $record->{$key};
             }
         }
-        return ['form' => $item, 'fields' => $fields, 'groups' => array_values($groups), 'initial' => (object) array_intersect_key($initial, $rules), 'answers' => (object) $answers,
+        $correction = $record ? AssociationLegacyForms::correction($form, $record->id) : null;
+        if ($correction) {
+            $fields = array_values(array_intersect_key(
+                $this->correctionFields($form, array_keys((array) $record)), [$correction->field => true],
+            ));
+            $groups = [];
+            $initial = array_intersect_key($answers, [$correction->field => true]);
+        }
+        return ['form' => $item, 'fields' => $fields, 'groups' => array_values($groups), 'initial' => (object) array_intersect_key($initial, $rules), 'answers' => (object) $answers, 'correction_revision' => $correction?->revision,
             'family' => $family->map(fn ($member) => ['id' => $member->id, 'label' => $member->full_name, 'national_id' => $member->national_id]),
             'read_only' => ! $item['can_submit']];
     }
@@ -154,6 +217,11 @@ final class AssociationLegacyNativeForms
         return Cache::lock('association:legacy-submit:'.$account->id.':'.$form, 120)->block(5, function () use ($account, $form, $request, $person): array {
             $schema = $this->schema($account, $form);
             abort_if($schema['read_only'], 409, 'legacy_form_already_submitted');
+            if ($schema['form']['status'] === 'correction_requested') {
+                $record = $this->legacy->record($account, $person, $form) ?? abort(404);
+                $correction = AssociationLegacyForms::correction($form, $record->id) ?? abort(409);
+                return $this->correct($record, $form, $correction, $request);
+            }
             if (in_array($form, ['wheelchair', 'photographer'], true)) { $request->merge(['national_id' => $person->national_id]); }
             $rules = $this->rules($form, $request);
             $fileRules = [];

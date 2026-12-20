@@ -9,6 +9,20 @@ final class AssociationActionForms
     public function fields(string $module, string $action): array
     {
         $text = fn ($key, $label, $required = true) => ['key' => $key, 'label' => $label, 'label_en' => \Illuminate\Support\Str::headline($key), 'type' => 'textarea', 'required' => $required];
+        if ($action === 'request_correction' && isset(AssociationLegacyForms::MODULES[$module])) {
+            $fields = app(AssociationLegacyNativeForms::class)->correctionFields(
+                AssociationLegacyForms::MODULES[$module], array_column($this->records->columns($module), 'name'),
+            );
+            if ($fields === []) {
+                return [];
+            }
+
+            return [['key' => 'field', 'label' => 'الحقل المطلوب تصحيحه', 'label_en' => 'Field to correct',
+                'type' => 'select', 'required' => true, 'options' => array_values(array_map(
+                    fn ($field) => ['value' => $field['key'], 'label' => $field['label'], 'label_en' => $field['label_en']], $fields,
+                ))], $text('reason', 'سبب طلب التصحيح')];
+        }
+
         if ($action === 'review' && str_starts_with($module, 'cases-')) {
             $columns = array_column($this->records->columns($module), 'name');
             $boolean = in_array('deserves_support', $columns, true);

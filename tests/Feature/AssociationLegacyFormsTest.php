@@ -88,7 +88,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         foreach (['2025_08_23_110159_create_governorates_table', '2025_08_23_110160_create_cities_table',
             '2025_08_23_110209_create_areas_table', '2025_12_29_025036_create_patient_cases_table',
             '2025_12_29_035515_create_patient_family_members_table',
-            '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields'] as $migration) {
+            '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields', '2026_12_20_030000_create_association_legacy_corrections'] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
         $governorate = DB::table('governorates')->insertGetId(['name' => 'Cairo']);
@@ -133,6 +133,24 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         $this->withToken($token)->getJson($path)->assertOk()
             ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')->assertJsonPath('data.answers.disease_name', 'Test')
             ->assertJsonPath('data.read_only', true);
+
+        $this->app['auth']->forgetGuards();
+        $staffToken = $this->token($staff);
+        $record = $this->withToken($staffToken)->getJson($url)->assertOk()->json('data.record');
+        $this->postJson($url.'/action', ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
+            'expected_revision' => $record['_revision'], 'action' => 'request_correction',
+            'field' => 'detailed_address', 'reason' => 'Update address'])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $revision = $this->withToken($token)->getJson($path)->assertOk()->assertJsonPath('data.form.status', 'correction_requested')
+            ->assertJsonPath('data.initial.detailed_address', 'Test address')->assertJsonCount(1, 'data.fields')
+            ->assertJsonPath('data.read_only', false)->json('data.correction_revision');
+        $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'national_id' => '98765432101234'])->assertUnprocessable();
+        $this->postJson($path.'/submit', ['detailed_address' => 'Old version', 'correction_revision' => 'stale'])->assertConflict();
+        $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'correction_revision' => $revision])->assertOk()->assertJsonPath('data.status', 'pending');
+        $this->assertDatabaseHas('patient_cases', ['id' => $case->id, 'detailed_address' => 'Updated address', 'national_id' => '12345678901234']);
+        $this->assertDatabaseCount('patient_cases', 1);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.form.status', 'pending')->assertJsonPath('data.read_only', true);
+        $this->postJson($path.'/submit', ['detailed_address' => 'Replay'])->assertConflict();
     }
 
     public function test_official_egypt_locations_import_and_parent_lookup(): void
