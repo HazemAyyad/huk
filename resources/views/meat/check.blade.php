@@ -385,7 +385,7 @@
     <!-- card: نموذج الفحص + البحث -->
     <div class="card">
         <div class="form-section">
-            <form method="POST" action="/meat-check">
+            <form method="POST" action="{{ url('meat-check') }}">
                 @csrf
                 <div class="form-group">
                     <label><i class="fas fa-id-card"></i> رقم الهوية (رب الأسرة)</label>

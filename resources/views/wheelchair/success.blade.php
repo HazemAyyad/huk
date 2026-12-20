@@ -563,7 +563,7 @@
                         </div>
 
                         <!-- زر العودة -->
-                        <a href="/wheelchair" class="btn-custom">
+                        <a href="{{ route('wheelchair.check') }}" class="btn-custom">
                             <i class="fas fa-arrow-right"></i>
                             العودة للصفحة الرئيسية
                             <i class="fas fa-home"></i>

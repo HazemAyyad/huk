@@ -282,7 +282,7 @@
                 </div>
             @endif
 
-            <form method="POST" action="/wheelchair/check-id">
+            <form method="POST" action="{{ url('wheelchair/check-id') }}">
                 @csrf
 
                 <label class="form-label-custom">

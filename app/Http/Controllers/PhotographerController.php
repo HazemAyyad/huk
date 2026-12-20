@@ -90,7 +90,7 @@ class PhotographerController extends Controller
         $validated = $request->validate($rules, $messages);
 
         // 3. تجهيز البيانات واستثناء الملفات لرفعها يدوياً
-        $data = $request->except(['_token', 'personal_photo', 'passport']);
+        $data = \Illuminate\Support\Arr::except($validated, ['personal_photo', 'passport']);
 
         // رفع الصورة الشخصية
         if ($request->hasFile('personal_photo')) {

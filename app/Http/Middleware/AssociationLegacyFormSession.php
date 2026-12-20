@@ -6,6 +6,7 @@ use App\Services\Association\AssociationLegacyForms;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 final class AssociationLegacyFormSession
 {
@@ -36,7 +37,17 @@ final class AssociationLegacyFormSession
         if ($request->isMethod('POST') && $path === 'detail-cases/amputation/store') {
             abort_if($person->amputationDetailCase && in_array($person->amputationDetailCase->status, ['pending', 'approved'], true), 409);
         }
-        $response = $next($request);
+        $isSubmission = $request->isMethod('POST') && (str_ends_with($path, '/store') || in_array($path, ['wheelchair/register', 'photographer-ad/form', 'meat-submit'], true));
+        if ($isSubmission) {
+            $response = Cache::lock('association:legacy-submit:'.$session['account'].':'.$session['form'], 120)->block(5, function () use ($session, $next, $request) {
+                $account = \App\Models\AppAccount::findOrFail($session['account']);
+                $item = collect($this->forms->items($account))->firstWhere('key', $session['form']);
+                abort_unless($item && $item['can_open'] && ! in_array($item['status'], ['pending', 'approved', 'accepted'], true), 409, 'legacy_form_already_submitted');
+                return $next($request);
+            });
+        } else {
+            $response = $next($request);
+        }
         $response->headers->set('Cache-Control', 'private, no-store');
         return $response;
     }
