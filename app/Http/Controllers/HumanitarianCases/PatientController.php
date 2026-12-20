@@ -50,10 +50,12 @@ class PatientController extends Controller
             'rent_value' => 'required_if:housing_status,rent|nullable|numeric|min:0',
             'social_status' => 'required|string|max:191',
             'entry_date_to_egypt' => 'required|date',
-            'entry_method' => 'required|string|max:191',
+            'entry_method' => 'required|in:Hala Company,External Lists,Foreign Lists,Medical Referrals',
 
             // تفاصيل المرض
             'disease_name' => 'required|string|max:500',
+            'disease_type' => 'required|in:Cancer,Heart,Orthopedics and Neurology,Dermatology,ENT,Kidney,Other',
+            'other_disease_type' => 'required_if:disease_type,Other|nullable|string|max:191',
             'diagnosis_date' => 'required|date',
             'disease_caused_disability' => 'required|boolean',
             'disability_type' => 'required_if:disease_caused_disability,true|nullable|in:physical,mental,both',
@@ -116,6 +118,8 @@ class PatientController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(self::registrationRules($request));
+        $data['housing_status'] = ['rent' => 'Rent', 'own' => 'Owned', 'hosted' => 'Hosted'][$data['housing_status']];
+        if ($data['disease_type'] === 'ENT') { $data['disease_type'] = 'Ear, Nose and Throat (ENT)'; }
 
         try {
             DB::beginTransaction();
@@ -152,7 +156,7 @@ class PatientController extends Controller
             // إنشاء أفراد الأسرة المرافقين مع رفع مرفقاتهم
             if ($request->has('family_members') && is_array($request->family_members)) {
                 foreach ($request->family_members as $i => $memberData) {
-                    $memberData['sick_case_id'] = $sick->id;
+                    $memberData['patient_case_id'] = $sick->id;
 
                     // رفع مرفقات العضو
                     if ($request->hasFile("family_members.$i.passport_attachment")) {

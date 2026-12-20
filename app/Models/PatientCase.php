@@ -119,7 +119,7 @@ class PatientCase extends Model
             }
 
             // إذا كان نوع المرض "أخرى" ولم يُكتب النوع → يمكن إضافة validation خارجي
-            if ($case->disease_type !== 'أخرى') {
+            if (! in_array($case->disease_type, ['Other', 'أخرى'], true)) {
                 $case->other_disease_type = null;
             }
         });

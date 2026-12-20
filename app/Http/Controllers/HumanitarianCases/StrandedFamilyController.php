@@ -105,6 +105,7 @@ class StrandedFamilyController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(self::registrationRules($request));
+        $data['housing_status'] = ['rent' => 'إيجار', 'own' => 'ملك', 'hosted' => 'مستضاف'][$data['housing_status']];
 
         try {
             DB::beginTransaction();
@@ -142,7 +143,7 @@ class StrandedFamilyController extends Controller
             // إنشاء أفراد الأسرة مع رفع مرفقاتهم
             if ($request->has('members') && is_array($request->members)) {
                 foreach ($request->members as $i => $memberData) {
-                    $memberData['family_id'] = $family->id;
+                    $memberData['stranded_family_id'] = $family->id;
 
                     // رفع مرفقات العضو
                     if ($request->hasFile("members.$i.passport_attachment")) {

@@ -82,6 +82,59 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         }
     }
 
+    public function test_patient_submission_is_reviewed_by_staff_and_visible_to_the_beneficiary(): void
+    {
+        $account = $this->account();
+        foreach (['2025_08_23_110159_create_governorates_table', '2025_08_23_110160_create_cities_table',
+            '2025_08_23_110209_create_areas_table', '2025_12_29_025036_create_patient_cases_table',
+            '2025_12_29_035515_create_patient_family_members_table',
+            '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields'] as $migration) {
+            (require database_path('migrations/'.$migration.'.php'))->up();
+        }
+        $governorate = DB::table('governorates')->insertGetId(['name' => 'Cairo']);
+        $city = DB::table('cities')->insertGetId(['name' => 'Abdeen', 'governorate_id' => $governorate]);
+        $area = DB::table('areas')->insertGetId(['name' => 'Test area', 'city_id' => $city]);
+        \Illuminate\Support\Facades\Storage::fake('public_upload');
+        $qr = \Mockery::mock();
+        $qr->shouldReceive('format')->with('png')->once()->andReturnSelf();
+        $qr->shouldReceive('size')->with(300)->once()->andReturnSelf();
+        $qr->shouldReceive('generate')->once()->andReturn('test QR image');
+        \SimpleSoftwareIO\QrCode\Facades\QrCode::swap($qr);
+
+        $token = $this->personal($account);
+        $path = '/api/v2/association/legacy-forms/patient';
+        $input = [
+            'full_name' => 'Synthetic Patient Test Case', 'national_id' => '12345678901234', 'main_phone' => '01012345678',
+            'birth_date' => '1980-01-01', 'age' => 46, 'governorate_id' => $governorate, 'city_id' => $city, 'area_id' => $area,
+            'detailed_address' => 'Test address', 'housing_status' => 'own', 'social_status' => 'Single',
+            'entry_date_to_egypt' => '2025-01-01', 'entry_method' => 'Medical Referrals', 'disease_name' => 'Test', 'disease_type' => 'Other', 'other_disease_type' => 'Test category',
+            'diagnosis_date' => '2025-02-01', 'disease_caused_disability' => '0', 'received_treatment_from_haq' => '0',
+            'health_description' => 'Test', 'has_companion' => '0', 'has_fixed_income' => '0',
+            'id_attachment' => UploadedFile::fake()->image('id.jpg'),
+            'medical_report_attachment' => UploadedFile::fake()->image('report.jpg'),
+            'family_members' => [['name' => 'Synthetic Family Member Name', 'birth_date' => '2010-01-01',
+                'age' => 16, 'relation' => 'child', 'has_disability' => '0']],
+        ];
+        $this->withToken($token)->post($path.'/submit', $input, ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.status', 'pending');
+        $case = DB::table('patient_cases')->where('user_id', $account->user_id)->first();
+        $this->assertNotNull($case);
+        $this->assertDatabaseHas('patient_family_members', ['patient_case_id' => $case->id]);
+
+        [$staff] = $this->actor();
+        $this->app['auth']->forgetGuards();
+        $url = '/api/v2/admin/association/records/cases-patients/'.$case->id;
+        $record = $this->withToken($this->token($staff))->getJson($url)->assertOk()->json('data.record');
+        $this->postJson($url.'/action', ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
+            'expected_revision' => $record['_revision'], 'action' => 'review', 'case_description' => 'Test case',
+            'researcher_opinion' => 'Test opinion', 'deserves_support' => false, 'deserve_reason' => 'Test decision'])->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($path)->assertOk()
+            ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')
+            ->assertJsonPath('data.read_only', true);
+    }
+
     public function test_official_egypt_locations_import_and_parent_lookup(): void
     {
         $account = $this->account();
