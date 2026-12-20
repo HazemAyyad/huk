@@ -62,8 +62,9 @@ final class AssociationExportRows
         $count = (clone $query)->count();
         abort_if($count > config('association.export_row_limit'), 422, 'ضيّق فلاتر التقرير لتصدير الكشف على دفعات.');
         $columns = array_values(array_filter($columns, fn ($column) => ! preg_match('/password|token|secret|credential|api_key|private_key|device_hash|room_name|^room$/i', $column)));
-        return ['columns' => $columns, 'count' => $count, 'last' => $last, 'rows' => function () use ($query, $table, $columns, $module, $account) {
-            foreach ($query->orderBy($table.'.id')->cursor() as $record) {
+        return ['columns' => $columns, 'count' => $count, 'last' => $last, 'rows' => function () use ($query, $table, $columns, $module, $account, $filter) {
+            $direction = $module === 'beneficiaries' && ! empty($filter['sort']) ? 'desc' : 'asc';
+            foreach ($query->orderBy($table.'.id', $direction)->cursor() as $record) {
                 // Membership can be withdrawn while the stream is being read.
                 if ($module === 'support' && ! app(AssociationConversations::class)->canRead($account, $record->id)) { continue; }
                 yield array_intersect_key($record instanceof Model ? $record->attributesToArray() : (array) $record, array_flip($columns));

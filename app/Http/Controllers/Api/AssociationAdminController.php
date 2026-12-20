@@ -72,6 +72,9 @@ final class AssociationAdminController extends Controller
             'category_id' => 'nullable|integer|min:1', 'family_member_id' => 'nullable|integer|min:1',
             'beneficiary_id' => 'nullable|integer|min:1', 'user_id' => 'nullable|integer|min:1']);
         $filter = [...$filter, ...$request->validate(array_fill_keys(array_diff(array_keys(AssociationRecordRules::LOOKUPS), array_keys($filter)), 'nullable|integer|min:1'))];
+        if ($module === 'beneficiaries') {
+            $filter += $request->validate(AssociationRecords::BENEFICIARY_FILTER_RULES);
+        }
         $trashed = ! empty($filter['trashed']);
         if ($trashed) { abort_unless($this->access->allows($grant, $module, 'restore'), 403); }
         $query = $this->records->query($module, $grant, $filter, $trashed);

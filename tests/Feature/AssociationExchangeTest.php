@@ -117,6 +117,28 @@ final class AssociationExchangeTest extends AssociationTestCase
         } finally { $book->disconnectWorksheets(); }
     }
 
+    public function test_advanced_beneficiary_search_and_export_share_filters_and_sorting(): void
+    {
+        Schema::table('telegram_users', fn (Blueprint $table) => $table->string('target_case')->nullable());
+        $allowed = $this->category('Allowed');
+        $other = $this->category('Other');
+        $first = $this->beneficiary($allowed, '123456789');
+        $second = $this->beneficiary($other, '123456788');
+        $hidden = $this->beneficiary($other, '123456787');
+        $excluded = $this->beneficiary($allowed, '123456786');
+        DB::table('user_categories')->insert(['telegram_user_id' => $second, 'category_id' => $allowed]);
+        foreach ([$first => 3, $second => 2, $hidden => 1, $excluded => 9] as $id => $count) {
+            DB::table('telegram_users')->where('id', $id)->update(['benefit_count' => $count, 'city' => 'Cairo', 'target_case' => 'الأيتام']);
+        }
+        [$account] = $this->actor(['admin.enter', 'association.enter', 'association.beneficiaries.view', 'association.beneficiaries.export'], 'searcher', false, [$allowed]);
+        $this->withToken($this->token($account));
+        $query = '?'.http_build_query(['category_id' => $allowed, 'location' => 'Cairo', 'target_case' => 'الأيتام', 'benefit_from' => 1, 'benefit_to' => 4, 'sort' => 'benefit_asc']);
+        $list = $this->getJson(self::BASE.'records/beneficiaries'.$query)->assertOk()->json('data.items');
+        $export = $this->getJson(self::BASE.'exports/beneficiaries'.$query.'&metadata=1')->assertOk()->json('data.sample');
+        $this->assertSame([$second, $first], array_column($list, 'id'));
+        $this->assertSame([$second, $first], array_column($export, 'id'));
+    }
+
     public function test_delivery_import_is_scoped_and_counts_each_benefit_once(): void
     {
         Storage::fake('local');

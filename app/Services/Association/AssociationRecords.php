@@ -102,6 +102,12 @@ final class AssociationRecords
         return Schema::getColumns($this->model($module)->getTable());
     }
 
+    public const BENEFICIARY_FILTER_RULES = [
+        'target_case' => 'nullable|string|max:255', 'location' => 'nullable|string|max:120',
+        'benefit_from' => 'nullable|integer|min:0', 'benefit_to' => 'nullable|integer|min:0',
+        'sort' => 'nullable|in:benefit_asc,benefit_desc,name_asc,name_desc',
+    ];
+
     public function query(string $module, object $grant, array $filter = [], bool $includeDeleted = false)
     {
         $model = $this->model($module);
@@ -149,10 +155,36 @@ final class AssociationRecords
         if (in_array($module, ['invitations', 'attendance', 'deliveries'], true)) {
             $query->where('message_type', 'invitation')->whereIn('delivery_status', ['sent', 'manual']);
         }
-        foreach (['event_id', 'telegram_user_id', 'family_member_id', 'category_id', 'beneficiary_id', 'user_id', ...array_keys(AssociationRecordRules::LOOKUPS)] as $key) {
+        foreach (array_keys(AssociationRecordRules::LOOKUPS) as $key) {
             if (isset($filter[$key]) && in_array($key, $columns, true)) {
+                if ($module === 'beneficiaries' && $key === 'category_id' && Schema::hasTable('user_categories')) {
+                    $query->where(function ($q) use ($table, $filter): void {
+                        $q->where($table.'.category_id', (int) $filter['category_id'])
+                            ->orWhereIn($table.'.id', DB::table('user_categories')->where('category_id', (int) $filter['category_id'])->select('telegram_user_id'));
+                    });
+                    continue;
+                }
                 $query->where($table.'.'.$key, (int) $filter[$key]);
             }
+        }
+        if ($module === 'beneficiaries') {
+            if (! empty($filter['target_case']) && in_array('target_case', $columns, true)) {
+                $query->where($table.'.target_case', $filter['target_case']);
+            }
+            if (! empty($filter['location'])) {
+                $location = '%'.trim($filter['location']).'%';
+                $query->where(fn ($q) => $q->where($table.'.city', 'like', $location)->orWhere($table.'.address', 'like', $location));
+            }
+            foreach (['benefit_from' => '>=', 'benefit_to' => '<='] as $key => $operator) {
+                if (isset($filter[$key])) { $query->whereRaw("COALESCE($table.benefit_count, 0) $operator ?", [(int) $filter[$key]]); }
+            }
+            match ($filter['sort'] ?? null) {
+                'benefit_asc' => $query->orderByRaw("COALESCE($table.benefit_count, 0) ASC"),
+                'benefit_desc' => $query->orderByRaw("COALESCE($table.benefit_count, 0) DESC"),
+                'name_asc' => $query->orderBy($table.'.full_name'),
+                'name_desc' => $query->orderByDesc($table.'.full_name'),
+                default => null,
+            };
         }
         if (isset($filter['status']) && $filter['status'] !== '' && in_array('status', $columns, true)) {
             $query->where($table.'.status', $filter['status']);
