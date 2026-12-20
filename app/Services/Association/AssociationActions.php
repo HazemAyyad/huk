@@ -75,7 +75,9 @@ final class AssociationActions
                             : ['required', 'string', 'min:1', 'max:10000'];
                     }
                     $values = Validator::make($input, $rules)->validate();
-                    $record->forceFill([...$values, 'is_reviewed' => true, 'researcher_id' => $grant->staff_id])->save();
+                    $review = [...$values, 'is_reviewed' => true, 'researcher_id' => $grant->staff_id,
+                        'researcher_name' => $this->access->staff($grant)->name];
+                    $record->forceFill(array_intersect_key($review, array_flip($columns)))->save();
                 } else {
                 $statuses = $module === 'wheelchair-requests' ? ['pending', 'approved_first', 'approved_second', 'approved_third', 'rejected_previous', 'rejected_not_eligible'] : ['approved', 'rejected'];
                 $data = Validator::make($input, ['status' => ['required', \Illuminate\Validation\Rule::in($statuses)], 'reason' => 'nullable|string|max:5000'])->validate();

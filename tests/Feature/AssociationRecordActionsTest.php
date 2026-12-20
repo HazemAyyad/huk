@@ -69,7 +69,8 @@ final class AssociationRecordActionsTest extends AssociationTestCase
         $table = $boolean ? 'patient_cases' : 'amputation_cases';
         Schema::create($table, function (Blueprint $t) use ($boolean): void {
             $t->id(); $t->string('full_name'); $t->string('national_id')->nullable();
-            $t->boolean('is_reviewed')->default(false); $t->unsignedBigInteger('researcher_id')->nullable();
+            if (! $boolean) { $t->boolean('is_reviewed')->default(false); }
+            $t->unsignedBigInteger('researcher_id')->nullable();
             $t->text('case_description')->nullable(); $t->text('researcher_opinion')->nullable();
             if ($boolean) { $t->boolean('deserves_support')->nullable(); $t->text('deserve_reason')->nullable(); $t->string('disease_type')->nullable(); $t->string('other_disease_type')->nullable(); }
             else { $t->string('family_deserves')->nullable(); $t->text('family_reason')->nullable(); }
@@ -101,6 +102,7 @@ final class AssociationRecordActionsTest extends AssociationTestCase
     public function test_patient_review_persists_false_in_the_actual_boolean_support_fields(): void
     {
         [$module, $table, $id] = $this->cases(true);
+        (require database_path('migrations/2026_12_20_010000_add_humanitarian_review_workflow_columns.php'))->up();
         [$account] = $this->actor(); $this->withToken($this->token($account));
         $url = '/api/v2/admin/association/records/'.$module.'/'.$id;
         $data = $this->getJson($url)->assertOk()->json('data');

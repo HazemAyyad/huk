@@ -50,10 +50,17 @@ final class AssociationLegacyForms
             $eligible = $this->eligible($key, $person);
             if (! $eligible && ! $record) { continue; }
             $status = $record ? ($record->status ?? 'submitted') : null;
+            $reason = $record?->rejection_reason ?? $record?->admin_note ?? null;
+            if ($record && isset($record->is_reviewed)) {
+                $status = (bool) $record->is_reviewed ? 'reviewed' : 'pending';
+                if ($status === 'reviewed') {
+                    $reason = $record->deserve_reason ?? $record->family_reason ?? null;
+                }
+            }
             $accepting = $eligible && ($key !== 'sacrifice' || app(MeatRegistrationAvailability::class)->status() === 'open');
             $items[] = ['key' => $key, 'title' => $title, 'title_en' => $english, 'status' => $status, 'accepting' => $accepting,
                 'can_open' => $accepting || $record !== null, 'can_submit' => $accepting && ! $record,
-                'reason' => $record?->rejection_reason ?? $record?->admin_note ?? null];
+                'reason' => $reason];
         }
         return $items;
     }
