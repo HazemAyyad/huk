@@ -10,6 +10,19 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationConversationsTest extends AssociationTestCase
 {
+    public function test_authorized_staff_can_open_chat_with_a_beneficiary_but_cannot_reopen_revoked_access(): void
+    {
+        $owner = $this->owner($this->category());
+        [$staff] = $this->actor();
+        $this->withToken($this->token($staff));
+        $route = '/api/v2/admin/association/chat/threads';
+        $input = ['subject' => 'Beneficiary outreach', 'kind' => 'direct', 'members' => [$owner->id], 'beneficiary_account_id' => $owner->id];
+        $this->postJson($route, $input + ['operation_id' => (string) Str::uuid()])
+            ->assertOk()->assertJsonPath('data.record.can_send', true);
+        DB::table('association_chat_grants')->where('beneficiary_account_id', $owner->id)->where('staff_account_id', $staff->id)->update(['active' => false]);
+        $this->postJson($route, $input + ['operation_id' => (string) Str::uuid()])->assertForbidden();
+    }
+
     public function test_voice_invitation_is_private_and_acceptance_ends_the_same_call(): void
     {
         (require database_path('migrations/2026_12_20_050000_add_association_call_participants.php'))->up();
