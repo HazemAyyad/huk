@@ -34,7 +34,7 @@ class FamilyBreadwinnerController extends Controller
                 'max:191',
                 'regex:/^(\S+\s+){3,}\S+$/'  // على الأقل 4 كلمات (اسم رباعي)
             ],
-            'wife_national_id' => 'required|digits:14|unique:families_without_breadwinner,wife_national_id',
+            'wife_national_id' => 'required|digits:14|unique:family_breadwinners,wife_national_id',
             'wife_main_phone' => ['required', 'regex:/^01[0-2,5][0-9]{8}$/'],
             'wife_additional_phone' => ['nullable', 'regex:/^01[0-2,5][0-9]{8}$/'],
             'wife_birth_date' => 'required|date',

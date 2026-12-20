@@ -35,7 +35,7 @@ class PatientController extends Controller
                 'max:191',
                 'regex:/^(\S+\s+){3,}\S+$/'  // اسم رباعي على الأقل
             ],
-            'national_id' => 'required|digits:14|unique:sick_cases,national_id',
+            'national_id' => 'required|digits:14|unique:patient_cases,national_id',
             'main_phone' => ['required', 'regex:/^01[0-2,5][0-9]{8}$/'],
             'additional_phone' => ['nullable', 'regex:/^01[0-2,5][0-9]{8}$/'],
             'passport_number' => 'nullable|string|max:50',

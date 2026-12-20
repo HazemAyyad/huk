@@ -75,6 +75,11 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         $this->assertContains('patient', $keys);
         $this->getJson($base.'/breadwinner')->assertOk()->assertJsonPath('data.read_only', false);
         $this->getJson($base.'/patient')->assertOk()->assertJsonPath('data.read_only', false);
+        foreach (['breadwinner' => 'wife_national_id', 'patient' => 'national_id'] as $form => $field) {
+            $response = $this->postJson($base.'/'.$form.'/submit', [$field => '12345678901234']);
+            $response->assertUnprocessable();
+            $this->assertArrayNotHasKey($field, $response->json('errors'));
+        }
     }
 
     public function test_official_egypt_locations_import_and_parent_lookup(): void
