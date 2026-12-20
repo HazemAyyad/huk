@@ -10,6 +10,26 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationRecordActionsTest extends AssociationTestCase
 {
+    public function test_web_recycle_bin_includes_and_restores_beneficiaries_deleted_in_the_app(): void
+    {
+        $person = $this->beneficiary($this->category());
+        [$admin, $staff] = $this->actor();
+        $this->withToken($this->token($admin));
+        $path = '/api/v2/admin/association/records/beneficiaries/'.$person;
+        $revision = $this->getJson($path)->assertOk()->json('data.record._revision');
+        $this->postJson($path.'/action', ['action' => 'delete', 'operation_id' => (string) Str::uuid(), 'expected_revision' => $revision])->assertOk();
+
+        $this->actingAs($staff, 'web');
+        $controller = app(\App\Http\Controllers\AdminTelegramController::class);
+        $view = $controller->trashed(\Illuminate\Http\Request::create('/telegram/trashed'));
+        $this->assertSame(1, $view->getData()['totalTrashed']);
+        $this->assertSame($person, $view->getData()['users']->first()->id);
+        $this->assertSame(200, $controller->restore($person)->getStatusCode());
+        $this->assertDatabaseMissing('association_deleted_records', ['module' => 'beneficiaries', 'record_id' => (string) $person]);
+        $this->assertDatabaseHas('telegram_users', ['id' => $person, 'deleted_at' => null, 'deleted_by' => null]);
+        $this->assertNotNull(\App\Models\TelegramUser::find($person));
+    }
+
     public function test_permanent_delete_requires_a_trashed_record_and_can_retry(): void
     {
         $person = $this->beneficiary($this->category());

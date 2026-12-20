@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Validator;
 use App\Models\FamilyMember;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use App\Models\CaseProfile; 
@@ -1736,7 +1737,7 @@ public function trashed(Request $request)
         abort(403, 'ليس لديك صلاحية الوصول لهذه الصفحة');
     }
 
-    $query = TelegramUser::onlyTrashed()
+    $query = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')
         ->with(['deleter', 'category']);
 
     // 🔍 البحث
@@ -1754,14 +1755,14 @@ public function trashed(Request $request)
     }
 
     // 📊 إحصائيات
-    $totalTrashed = TelegramUser::onlyTrashed()->count();
-    $trashedToday = TelegramUser::onlyTrashed()
+    $totalTrashed = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')->count();
+    $trashedToday = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')
         ->whereDate('deleted_at', today())
         ->count();
-    $trashedThisWeek = TelegramUser::onlyTrashed()
+    $trashedThisWeek = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')
         ->whereBetween('deleted_at', [now()->startOfWeek(), now()->endOfWeek()])
         ->count();
-    $trashedThisMonth = TelegramUser::onlyTrashed()
+    $trashedThisMonth = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')
         ->whereMonth('deleted_at', now()->month)
         ->whereYear('deleted_at', now()->year)
         ->count();
@@ -1791,7 +1792,22 @@ public function restore($id)
     }
 
     try {
-        $user = TelegramUser::onlyTrashed()->find($id);
+        $user = DB::transaction(function () use ($id) {
+            $user = TelegramUser::onlyTrashed()->withoutGlobalScope('association_deleted')->whereKey($id)->lockForUpdate()->first();
+            if (!$user) {
+                return null;
+            }
+
+            if (Schema::hasTable('association_deleted_records')) {
+                DB::table('association_deleted_records')->where('module', 'beneficiaries')->where('record_id', (string) $id)->delete();
+            }
+
+            $user->restore();
+            $user->deleted_by = null;
+            $user->saveQuietly();
+
+            return $user;
+        });
 
         if (!$user) {
             return response()->json([
@@ -1801,13 +1817,6 @@ public function restore($id)
         }
 
         $userName = $user->full_name ?? $user->first_name ?? 'المستخدم';
-
-        // استعادة المستخدم
-        $user->restore();
-
-        // مسح deleted_by
-        $user->deleted_by = null;
-        $user->saveQuietly();
 
         \Log::info('User restored successfully', [
             'user_id' => $id,
