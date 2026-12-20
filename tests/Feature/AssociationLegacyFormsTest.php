@@ -88,7 +88,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         foreach (['2025_08_23_110159_create_governorates_table', '2025_08_23_110160_create_cities_table',
             '2025_08_23_110209_create_areas_table', '2025_12_29_025036_create_patient_cases_table',
             '2025_12_29_035515_create_patient_family_members_table',
-            '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields', '2026_12_20_030000_create_association_legacy_corrections'] as $migration) {
+            '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields', '2026_12_20_030000_create_association_legacy_corrections', '2026_12_20_040000_widen_humanitarian_national_ids'] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
         $governorate = DB::table('governorates')->insertGetId(['name' => 'Cairo']);
