@@ -32,9 +32,11 @@ class AssociationPush extends ReligiousPush
             $token = $this->accessToken();
             $devices = DB::table('association_devices')->whereIn('account_id', $accounts)
                 ->whereNull('revoked_at')->whereNotNull('fcm_token')->get();
+            $fcmMessages = [];
             foreach ($devices as $device) {
                 $data = ['kind' => 'haq.voice.v1', 'account_id' => (string) $device->account_id,
                     'call_id' => $callId, 'thread_id' => (string) $threadId, 'caller_name' => $callerName ?: 'حق',
+                    'expires_at' => (string) now()->addSeconds((int) config('association.call_ring_seconds'))->timestamp,
                     'staff' => (int) $owner === (int) $device->account_id ? '0' : '1',
                     'invitation' => Crypt::encryptString(json_encode(['call' => $callId, 'account' => $device->account_id,
                         'device' => $device->id, 'push' => $device->fcm_hash, 'until' => now()->addSeconds((int) config('association.call_ring_seconds'))->timestamp,
@@ -48,9 +50,11 @@ class AssociationPush extends ReligiousPush
                     $message['notification'] = ['title' => 'حق', 'body' => '↙ مكالمة صوتية واردة'];
                     $message['android']['notification'] = ['channel_id' => 'haq_voice_calls', 'tag' => 'haq-call-'.$callId, 'sound' => 'default'];
                 }
-                Http::withToken($token)->connectTimeout(2)->timeout(4)
-                    ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', ['message' => $message]);
+                $fcmMessages[] = $message;
             }
+            Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => array_map(fn ($message) =>
+                $pool->withToken($token)->connectTimeout(2)->timeout(4)
+                    ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', ['message' => $message]), $fcmMessages));
         } catch (\Throwable $error) {
             \Illuminate\Support\Facades\Log::notice('Voice call notification unavailable', ['exception_type' => $error::class]);
         }

@@ -175,7 +175,7 @@ final class AssociationConversations
         if ($owner) {
             abort_unless($data['kind'] === 'direct' && count($ids) === 2 && in_array($owner->id, $ids, true) && $owner->id !== $account->id, 422, 'beneficiary_conversation_must_be_direct');
             $this->portal->person($owner);
-            abort_unless($this->peerAllowed($account, $owner, $grant) && DB::table('association_chat_grants')->where('beneficiary_account_id', $owner->id)->where('staff_account_id', $account->id)->where('active', true)->exists(), 403, 'beneficiary_chat_not_enabled');
+            abort_unless($this->peerAllowed($account, $owner, $grant), 403, 'beneficiary_chat_not_enabled');
         }
         foreach ($ids as $id) {
             if ($owner?->id === $id) { continue; }
@@ -195,6 +195,16 @@ final class AssociationConversations
                 $pair = implode(':', $ids);
                 DB::table('association_direct_slots')->insertOrIgnore(['pair' => $pair, 'created_at' => now(), 'updated_at' => now()]);
                 $slot = DB::table('association_direct_slots')->where('pair', $pair)->lockForUpdate()->first();
+                if ($owner && $grant) {
+                    $pairGrant = ['beneficiary_account_id' => $owner, 'staff_account_id' => $account->id];
+                    $existing = DB::table('association_chat_grants')->where($pairGrant)->lockForUpdate()->first();
+                    abort_if($existing && ! $existing->active, 403, 'beneficiary_chat_not_enabled');
+                    if (! $existing) {
+                        DB::table('association_chat_grants')->insertOrIgnore([...$pairGrant, 'active' => true, 'granted_by' => $grant->staff_id, 'updated_at' => now()]);
+                        abort_unless(DB::table('association_chat_grants')->where($pairGrant)->where('active', true)->exists(), 403, 'beneficiary_chat_not_enabled');
+                        $this->operations->audit($account, $grant, 'chat', $owner, 'grant', null, $pairGrant);
+                    }
+                }
                 if ($slot->thread_id) {
                     $thread = $this->thread($account, $slot->thread_id);
                     return ['record' => $this->describe($account, $thread)];

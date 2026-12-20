@@ -70,7 +70,13 @@ final class AssociationConversationsController extends Controller
             $query->where(fn ($query) => $query->where('telegram_users.full_name', 'like', $term)->orWhere('telegram_users.national_id', 'like', $term));
         }
         $page = $query->select('app_accounts.id', 'telegram_users.full_name', 'telegram_users.national_id')->orderBy('app_accounts.id')->paginate(30);
-        return response()->json(['data' => ['items' => array_map(fn ($row) => ['id' => $row->id, 'label' => $row->full_name.' · '.$row->national_id], $page->items()),
+        $activity = \Illuminate\Support\Facades\DB::table('association_devices')->whereIn('account_id', $page->getCollection()->pluck('id'))
+            ->whereNull('revoked_at')->selectRaw('account_id, MAX(last_seen_at) as last_seen_at')->groupBy('account_id')->pluck('last_seen_at', 'account_id');
+        return response()->json(['data' => ['items' => array_map(function ($row) use ($activity) {
+            $seen = $activity->get($row->id);
+            $online = $seen && \Illuminate\Support\Carbon::parse($seen)->greaterThan(now()->subMinutes(config('association.presence_minutes')));
+            return ['id' => $row->id, 'label' => $row->full_name.' · '.$row->national_id, 'last_seen_at' => $seen, 'online' => (bool) $online];
+        }, $page->items()),
             'page' => $page->currentPage(), 'has_more' => $page->hasMorePages()]])->header('Cache-Control', 'no-store');
     }
 }
