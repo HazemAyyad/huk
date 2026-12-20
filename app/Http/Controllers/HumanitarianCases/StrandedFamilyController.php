@@ -218,7 +218,7 @@ class StrandedFamilyController extends Controller
     {
         $family = StrandedFamily::findOrFail($id);
 
-        $url = route('admin.humanitarian.cases.stranded-families.show', $family->id);
+        $url = route('admin.humanitarian.cases.stranded-family.show', $family->id);
 
         $fileName = 'stranded_family_case_' . $family->id . '.png';
         $diskPath = "humanitarian_cases/stranded_families/qrcodes/{$fileName}";

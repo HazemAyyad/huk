@@ -440,7 +440,7 @@ class StrandedFamilyController extends Controller
     private function generateQr(int $id)
     {
         $strandedFamily = StrandedFamily::findOrFail($id);
-        $url = route('admin.humanitarian.cases.stranded_families.show', $strandedFamily->id); // Adjust route as needed
+        $url = route('admin.humanitarian.cases.stranded-family.show', $strandedFamily->id); // Adjust route as needed
 
         $fileName = 'stranded_family_' . $strandedFamily->id . '.png';
         $diskPath = "humanitarian_cases/stranded_families/qrcodes/{$fileName}";

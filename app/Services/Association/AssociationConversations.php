@@ -301,6 +301,11 @@ final class AssociationConversations
             $delivered = min($max, max((int) $member->delivered_through, $data['delivered_through'] ?? 0, $read));
             DB::table('association_thread_members')->where('id', $member->id)->update(['read_through' => $read, 'delivered_through' => $delivered,
                 'typing_until' => ! empty($data['typing']) && $this->canSend($account, $thread) ? now()->addSeconds(15) : null, 'updated_at' => now()]);
+            if ($read > (int) $member->read_through || $delivered > (int) $member->delivered_through) {
+                $peers = DB::table('association_thread_members')->where('thread_id', $id)->where('active', true)
+                    ->where('account_id', '!=', $account->id)->pluck('account_id')->all();
+                DB::afterCommit(fn () => app(AssociationChatLive::class)->changed($peers));
+            }
         }, 3);
         app(AssociationDevices::class)->seen($account);
 

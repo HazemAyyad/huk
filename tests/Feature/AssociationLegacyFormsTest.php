@@ -82,12 +82,29 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         }
     }
 
-    public function test_patient_submission_is_reviewed_by_staff_and_visible_to_the_beneficiary(): void
+    public static function humanitarianApplications(): array
+    {
+        return [
+            'patient' => ['patient', 'patients', 'patient_cases', 'patient_family_members', 'patient_case_id', 'national_id',
+                '2025_12_29_025036_create_patient_cases_table', '2025_12_29_035515_create_patient_family_members_table'],
+            'injured' => ['injured', 'injured', 'injured_cases', 'injured_family_members', 'injured_case_id', 'national_id',
+                '2025_12_29_024233_create_injured_cases_table', '2025_12_29_024325_create_injured_family_members_table'],
+            'stranded' => ['stranded', 'stranded', 'stranded_families', 'stranded_family_members', 'stranded_family_id', 'head_national_id',
+                '2025_12_29_022453_create_stranded_families_table', '2025_12_29_022529_create_stranded_family_members_table'],
+            'breadwinner' => ['breadwinner', 'breadwinners', 'family_breadwinners', 'breadwinner_family_members', 'family_id', 'wife_national_id',
+                '2025_12_29_021844_create_family_breadwinners_table', '2025_12_29_022025_create_breadwinner_family_members_table'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('humanitarianApplications')]
+    public function test_humanitarian_application_review_and_correction(
+        string $form, string $module, string $table, string $members, string $foreignKey, string $identityField,
+        string $tableMigration, string $memberMigration,
+    ): void
     {
         $account = $this->account();
         foreach (['2025_08_23_110159_create_governorates_table', '2025_08_23_110160_create_cities_table',
-            '2025_08_23_110209_create_areas_table', '2025_12_29_025036_create_patient_cases_table',
-            '2025_12_29_035515_create_patient_family_members_table',
+            '2025_08_23_110209_create_areas_table', $tableMigration, $memberMigration,
             '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields', '2026_12_20_030000_create_association_legacy_corrections', '2026_12_20_040000_widen_humanitarian_national_ids'] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
@@ -102,7 +119,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         \SimpleSoftwareIO\QrCode\Facades\QrCode::swap($qr);
 
         $token = $this->personal($account);
-        $path = '/api/v2/association/legacy-forms/patient';
+        $path = '/api/v2/association/legacy-forms/'.$form;
         $input = [
             'full_name' => 'Synthetic Patient Test Case', 'national_id' => '12345678901234', 'main_phone' => '01012345678',
             'birth_date' => '1980-01-01', 'age' => 46, 'governorate_id' => $governorate, 'city_id' => $city, 'area_id' => $area,
@@ -115,15 +132,31 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
             'family_members' => [['name' => 'Synthetic Family Member Name', 'birth_date' => '2010-01-01',
                 'age' => 16, 'relation' => 'child', 'has_disability' => '0']],
         ];
+        if ($form === 'injured') {
+            $input['injury_date'] = '2025-02-01';
+            $input['injury_location'] = 'Test';
+            $input['injury_caused_disability'] = '0';
+        } elseif (in_array($form, ['breadwinner', 'stranded'], true)) {
+            $prefix = $form === 'breadwinner' ? 'wife' : 'head';
+            foreach (['full_name', 'national_id', 'main_phone', 'birth_date', 'age', 'id_attachment'] as $key) {
+                $input[$prefix.'_'.$key] = $input[$key];
+            }
+            $input['members'] = $input['family_members'];
+            $input[$prefix.'_health_status'] = 'Test';
+            $input['social_status'] = 'abandoned';
+            $input['husband_name'] = 'Synthetic spouse';
+            $input['husband_location'] = 'Test';
+            $input['head_is_employed'] = '0';
+        }
         $this->withToken($token)->post($path.'/submit', $input, ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('data.status', 'pending');
-        $case = DB::table('patient_cases')->where('user_id', $account->user_id)->first();
+        $case = DB::table($table)->where('user_id', $account->user_id)->first();
         $this->assertNotNull($case);
-        $this->assertDatabaseHas('patient_family_members', ['patient_case_id' => $case->id]);
+        $this->assertDatabaseHas($members, [$foreignKey => $case->id]);
 
         [$staff] = $this->actor();
         $this->app['auth']->forgetGuards();
-        $url = '/api/v2/admin/association/records/cases-patients/'.$case->id;
+        $url = '/api/v2/admin/association/records/cases-'.$module.'/'.$case->id;
         $record = $this->withToken($this->token($staff))->getJson($url)->assertOk()->json('data.record');
         $this->postJson($url.'/action', ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
             'expected_revision' => $record['_revision'], 'action' => 'review', 'case_description' => 'Test case',
@@ -131,7 +164,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
 
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson($path)->assertOk()
-            ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')->assertJsonPath('data.answers.disease_name', 'Test')
+            ->assertJsonPath('data.form.status', 'reviewed')->assertJsonPath('data.form.reason', 'Test decision')
             ->assertJsonPath('data.read_only', true);
 
         $this->app['auth']->forgetGuards();
@@ -147,8 +180,8 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'national_id' => '98765432101234'])->assertUnprocessable();
         $this->postJson($path.'/submit', ['detailed_address' => 'Old version', 'correction_revision' => 'stale'])->assertConflict();
         $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'correction_revision' => $revision])->assertOk()->assertJsonPath('data.status', 'pending');
-        $this->assertDatabaseHas('patient_cases', ['id' => $case->id, 'detailed_address' => 'Updated address', 'national_id' => '12345678901234']);
-        $this->assertDatabaseCount('patient_cases', 1);
+        $this->assertDatabaseHas($table, ['id' => $case->id, 'detailed_address' => 'Updated address', $identityField => '12345678901234']);
+        $this->assertDatabaseCount($table, 1);
         $this->getJson($path)->assertOk()->assertJsonPath('data.form.status', 'pending')->assertJsonPath('data.read_only', true);
         $this->postJson($path.'/submit', ['detailed_address' => 'Replay'])->assertConflict();
     }
