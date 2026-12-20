@@ -37,9 +37,10 @@ class AssociationPush extends ReligiousPush
         return $actor && app(AssociationAccess::class)->can($actor, 'notifications', 'send');
     }
 
-    private function prepare(int $limit): void
+    private function prepare(int $limit, ?int $notificationId): void
     {
-        $ids = DB::table('association_notification_recipients')->whereNull('confirmed_at')->whereNotNull('next_attempt_at')->where('next_attempt_at', '<=', now())->orderBy('next_attempt_at')->limit($limit)->pluck('id');
+        $ids = DB::table('association_notification_recipients')->when($notificationId !== null, fn ($query) => $query->where('notification_id', $notificationId))
+            ->whereNull('confirmed_at')->whereNotNull('next_attempt_at')->where('next_attempt_at', '<=', now())->orderBy('next_attempt_at')->limit($limit)->pluck('id');
         foreach ($ids as $id) {
             DB::transaction(function () use ($id): void {
                 $recipient = DB::table('association_notification_recipients')->where('id', $id)->lockForUpdate()->first();
@@ -77,19 +78,25 @@ class AssociationPush extends ReligiousPush
         }
     }
 
-    public function dispatch(int $limit = 20): int
+    private function attempts(?int $notificationId)
+    {
+        return DB::table('association_push_attempts')->when($notificationId !== null, fn ($query) => $query->whereIn('recipient_id',
+            DB::table('association_notification_recipients')->where('notification_id', $notificationId)->select('id')));
+    }
+
+    public function dispatch(int $limit = 20, ?int $notificationId = null): int
     {
         if (! $this->ready()) { return 0; }
         $limit = max(1, min(100, $limit));
-        $this->prepare($limit * 2);
+        $this->prepare($limit * 2, $notificationId);
         // A lost transport response may have been accepted. Keep it uncertain;
         // never silently repeat an ambiguous initial push.
-        DB::table('association_push_attempts')->where('status', 'sending')->where('claimed_at', '<', now()->subMinutes(5))->update(['status' => 'uncertain', 'failure' => 'interrupted', 'updated_at' => now()]);
+        $this->attempts($notificationId)->where('status', 'sending')->where('claimed_at', '<', now()->subMinutes(5))->update(['status' => 'uncertain', 'failure' => 'interrupted', 'updated_at' => now()]);
         $accepted = 0;
         $accessToken = null;
         for ($i = 0; $i < $limit; $i++) {
-            $attempt = DB::transaction(function () {
-                $row = DB::table('association_push_attempts')->where('status', 'pending')->where('available_at', '<=', now())->orderBy('id')->lockForUpdate()->first();
+            $attempt = DB::transaction(function () use ($notificationId) {
+                $row = $this->attempts($notificationId)->where('status', 'pending')->where('available_at', '<=', now())->orderBy('id')->lockForUpdate()->first();
                 if (! $row) { return null; }
                 $row->claim = (string) Str::uuid();
                 $row->attempts++;

@@ -22,9 +22,14 @@ Artisan::command('association:uploads {--limit=10}', function (\App\Services\Ass
 \Illuminate\Support\Facades\Schedule::command('association:uploads')->everyMinute()->withoutOverlapping()
     ->when(fn () => config('association.enabled'));
 
-Artisan::command('association:push {--limit=20}', function (\App\Services\Association\AssociationPush $push) {
-    $this->info('Provider accepted attempts: '.$push->dispatch((int) $this->option('limit')));
-    if (\Illuminate\Support\Facades\Schema::hasTable('association_preferences')) {
+Artisan::command('association:push {--limit=20} {--notification=}', function (\App\Services\Association\AssociationPush $push) {
+    $selected = $this->option('notification');
+    if ($selected !== null && ! filter_var($selected, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+        $this->error('The notification ID must be a positive integer.');
+        return 1;
+    }
+    $this->info('Provider accepted attempts: '.$push->dispatch((int) $this->option('limit'), $selected === null ? null : (int) $selected));
+    if ($selected === null && \Illuminate\Support\Facades\Schema::hasTable('association_preferences')) {
         \Illuminate\Support\Facades\DB::table('association_preferences')->updateOrInsert(['key' => 'runtime.push_worker'], ['value' => now()->toIso8601String(), 'updated_at' => now()]);
     }
 })->purpose('Dispatch targeted account notifications and stop acknowledged reminders');

@@ -20,13 +20,24 @@ class FakeAssociationPush extends AssociationPush
 
 final class AssociationPushTest extends AssociationTestCase
 {
+    public function test_targeted_dispatch_does_not_send_other_notifications(): void
+    {
+        [, $first, $push] = $this->notification();
+        [, $second] = $this->notification();
+        Http::fake(['fcm.googleapis.com/*' => Http::response(['name' => 'projects/haq-project/messages/test'], 200)]);
+        $this->assertSame(1, $push->dispatch(1, $second));
+        $this->assertNull(DB::table('association_notification_recipients')->where('notification_id', $first)->value('sent_at'));
+        $this->assertNotNull(DB::table('association_notification_recipients')->where('notification_id', $second)->value('sent_at'));
+        Http::assertSentCount(1);
+    }
     private function notification(bool $confirmation = false): array
     {
         [$account, $staff] = $this->actor();
         $id = app(AssociationNotifications::class)->system([$account->id], $staff->id, 'Private title', 'Private beneficiary content', ['type' => 'home']);
         DB::table('association_notifications')->where('id', $id)->update(['requires_confirmation' => $confirmation, 'first_reminder_minutes' => 10, 'reminder_interval_minutes' => 60, 'reminder_count' => $confirmation ? 2 : 0]);
+        $registration = 'isolated-test-registration-'.$account->id;
         DB::table('association_devices')->insert(['account_id' => $account->id, 'device_hash' => hash('sha256', 'test-device'),
-            'platform' => 'android', 'fcm_token' => Crypt::encryptString('isolated-test-registration'), 'fcm_hash' => hash('sha256', 'isolated-test-registration')]);
+            'platform' => 'android', 'fcm_token' => Crypt::encryptString($registration), 'fcm_hash' => hash('sha256', $registration)]);
         config(['religious_push.project' => 'haq-project']);
         Http::preventStrayRequests();
 
