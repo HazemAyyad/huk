@@ -10,6 +10,53 @@ use Tests\Support\AssociationTestCase;
 
 final class AssociationConversationsTest extends AssociationTestCase
 {
+    public function test_voice_invitation_is_private_and_acceptance_ends_the_same_call(): void
+    {
+        (require database_path('migrations/2026_12_20_050000_add_association_call_participants.php'))->up();
+        $owner = $this->owner($this->category());
+        [$staff] = $this->actor();
+        [$other] = $this->actor();
+        $this->grantChat($staff, $owner, $staff);
+        $ownerToken = $this->personal($owner);
+        $thread = $this->withToken($ownerToken)->postJson('/api/v2/association/chat/start',
+            ['operation_id' => (string) Str::uuid(), 'staff_account_id' => $staff->id])->assertOk()->json('data.record.id');
+        $start = '/api/v2/association/threads/'.$thread.'/voice-calls';
+        $input = ['operation_id' => (string) Str::uuid()];
+        $this->postJson($start, $input)->assertNotFound();
+        config(['association.voice.enabled' => true]);
+        $call = $this->postJson($start, $input)->assertOk()->assertJsonPath('data.status', 'ringing')->json('data.id');
+        $this->postJson($start, $input)->assertOk()->assertJsonPath('data.id', $call);
+        $staffUrl = '/api/v2/admin/association/voice-calls/'.$call;
+        $this->withToken($this->token($other))->getJson($staffUrl)->assertNotFound();
+        $this->withToken($this->token($staff))->postJson($staffUrl, ['action' => 'accept'])
+            ->assertOk()->assertJsonPath('data.status', 'active');
+        $this->withToken($ownerToken)->postJson('/api/v2/association/voice-calls/'.$call, ['action' => 'leave'])
+            ->assertOk()->assertJsonPath('data.status', 'ended');
+    }
+
+    public function test_one_group_decline_does_not_cancel_other_invitations(): void
+    {
+        (require database_path('migrations/2026_12_20_050000_add_association_call_participants.php'))->up();
+        config(['association.voice.enabled' => true]);
+        [$caller] = $this->actor();
+        [$declining] = $this->actor();
+        [$accepting] = $this->actor();
+        $callerToken = $this->token($caller);
+        $root = '/api/v2/admin/association/';
+        $thread = $this->withToken($callerToken)->postJson($root.'chat/threads',
+            ['operation_id' => (string) Str::uuid(), 'subject' => 'Group call',
+                'kind' => 'group', 'members' => [$declining->id, $accepting->id]])->assertOk()->json('data.record.id');
+        $call = $this->postJson($root.'threads/'.$thread.'/voice-calls',
+            ['operation_id' => (string) Str::uuid()])->assertOk()->json('data.id');
+        $path = $root.'voice-calls/'.$call;
+        $this->withToken($this->token($declining))->postJson($path, ['action' => 'reject'])
+            ->assertOk()->assertJsonPath('data.status', 'ringing')->assertJsonPath('data.participant_status', 'rejected');
+        $this->withToken($this->token($accepting))->postJson($path, ['action' => 'accept'])
+            ->assertOk()->assertJsonPath('data.status', 'active');
+        $this->withToken($callerToken)->postJson($path, ['action' => 'leave'])
+            ->assertOk()->assertJsonPath('data.status', 'ended');
+    }
+
     public function test_live_chat_signs_only_the_authenticated_accounts_private_channel(): void
     {
         config(['association.chat_live' => [

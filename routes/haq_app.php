@@ -42,6 +42,9 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
         Route::get('association/support/categories', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'supportCategories']);
         Route::post('association/support/start', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'openSupport']);
         Route::match(['get', 'post'], 'association/threads/live', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'live'])->middleware('throttle:30,1');
+        Route::post('association/threads/{thread}/voice-calls', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'start'])->whereNumber('thread');
+        Route::get('association/voice-calls/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'show'])->whereUuid('call');
+        Route::post('association/voice-calls/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'respond'])->whereUuid('call');
         Route::get('association/threads/{thread}', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'show'])->whereNumber('thread');
         Route::post('association/threads/{thread}/messages', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'send'])->whereNumber('thread');
         Route::post('association/threads/{thread}/presence', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'presence'])->whereNumber('thread');

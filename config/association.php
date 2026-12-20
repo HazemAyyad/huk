@@ -23,6 +23,7 @@ return [
         'secret' => env('HAQ_CHAT_PUSHER_SECRET'),
         'cluster' => env('HAQ_CHAT_PUSHER_CLUSTER'),
     ],
+    'voice' => ['enabled' => (bool) env('HAQ_VOICE_ENABLED', false)],
     'rtc' => [
         'driver' => env('HAQ_RTC_DRIVER', 'livekit'),
         'url' => env('LIVEKIT_URL'),
