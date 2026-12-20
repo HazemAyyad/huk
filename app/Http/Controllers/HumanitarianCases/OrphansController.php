@@ -110,7 +110,7 @@ class OrphansController extends Controller
             'orphans.*.gender' => 'required|in:male,female',
             'orphans.*.lives_with_guardian' => 'required|boolean',
             'orphans.*.education_stage' => 'required|string|max:191',
-            'orphans.*.study_type' => 'required|string',
+            'orphans.*.study_type' => 'required|in:online,onsite',
             'orphans.*.has_chronic_disease' => 'required|boolean',
             'orphans.*.disease_description' => 'required_if:orphans.*.has_chronic_disease,true|string|max:255',
             'orphans.*.has_disability' => 'required|boolean',
@@ -140,14 +140,18 @@ class OrphansController extends Controller
 
             $guardian = Guardian::create(collect($data)->except(['deceased', 'orphans'])->toArray());
             if ($request->filled('deceased')) {
-                $dec = $request->input('deceased');
+                $dec = $data['deceased'];
                 $dec['guardian_id'] = $guardian['id'];
 
                 Deceased::create($dec);
             }
 
             if ($request->has('orphans') && is_array($request->orphans)) {
-                foreach ($request['orphans'] as $i => $o) {
+                foreach ($data['orphans'] as $i => $o) {
+                    $o = \Illuminate\Support\Arr::only($o, [
+                        'name', 'birth_date', 'age', 'gender', 'lives_with_guardian', 'education_stage',
+                        'study_type', 'has_chronic_disease', 'disease_description', 'has_disability', 'disability_type',
+                    ]);
                     $o['guardian_id'] = $guardian['id'];
                     $o['orphan_passport'] = $this->uploadOrphanFile(
                         $request->file("orphans.$i.orphan_passport")

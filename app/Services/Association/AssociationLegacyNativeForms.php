@@ -94,7 +94,7 @@ final class AssociationLegacyNativeForms
         elseif (in_array('integer', $parts, true) || in_array('numeric', $parts, true) || str_ends_with($leaf, '_age')) { $type = 'number'; }
         elseif (preg_match('/notes|description|condition|reason|address|details/', $leaf)) { $type = 'textarea'; }
         if ($type === 'bool') { $options = ['1', '0']; }
-        $values = ['1' => 'نعم', '0' => 'لا', 'male' => 'ذكر', 'female' => 'أنثى', 'rent' => 'إيجار', 'own' => 'ملك', 'hosted' => 'استضافة', 'widow' => 'أرملة', 'divorced' => 'مطلقة', 'abandoned' => 'مهجورة', 'physical' => 'جسدية', 'mental' => 'ذهنية', 'both' => 'كلاهما', 'father_orphan' => 'يتيم الأب', 'both_orphan' => 'يتيم الأبوين', 'father' => 'الأب', 'mother' => 'الأم'];
+        $values = ['1' => 'نعم', '0' => 'لا', 'male' => 'ذكر', 'female' => 'أنثى', 'rent' => 'إيجار', 'own' => 'ملك', 'hosted' => 'استضافة', 'online' => 'عن بُعد', 'onsite' => 'حضوري', 'widow' => 'أرملة', 'divorced' => 'مطلقة', 'abandoned' => 'مهجورة', 'physical' => 'جسدية', 'mental' => 'ذهنية', 'both' => 'كلاهما', 'father_orphan' => 'يتيم الأب', 'both_orphan' => 'يتيم الأبوين', 'father' => 'الأب', 'mother' => 'الأم'];
         $required = in_array('required', $parts, true) || str_starts_with($key, 'deceased.father_');
         return ['key' => $key, 'type' => $type, 'label' => $this->label($leaf), 'label_en' => Str::headline($leaf), 'required' => $required,
             'condition' => $condition, 'options' => array_map(fn ($value) => ['value' => $value, 'label' => $values[$value] ?? Str::headline($value), 'label_en' => $value === '1' ? 'Yes' : ($value === '0' ? 'No' : Str::headline($value))], $options)];

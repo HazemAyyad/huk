@@ -91,6 +91,12 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
                 '2025_12_29_024233_create_injured_cases_table', '2025_12_29_024325_create_injured_family_members_table'],
             'stranded' => ['stranded', 'stranded', 'stranded_families', 'stranded_family_members', 'stranded_family_id', 'head_national_id',
                 '2025_12_29_022453_create_stranded_families_table', '2025_12_29_022529_create_stranded_family_members_table'],
+            'orphans' => ['orphans', 'guardians', 'guardians', 'orphans', 'guardian_id', 'national_id',
+                '2025_10_17_090130_create_guardians_table', '2025_10_17_090227_create_orphans_table'],
+            'amputation' => ['amputation', 'amputations', 'amputation_cases', null, null, 'national_id',
+                '2025_10_18_135341_create_amputation_cases_table', null],
+            'housing' => ['housing', 'housing', 'solidarity_housings', 'solidarity_family_members', 'solidarity_housing_id', 'national_id',
+                '2025_10_21_031155_create_solidarity_housings_table', '2025_10_21_031907_create_solidarity_family_members_table'],
             'breadwinner' => ['breadwinner', 'breadwinners', 'family_breadwinners', 'breadwinner_family_members', 'family_id', 'wife_national_id',
                 '2025_12_29_021844_create_family_breadwinners_table', '2025_12_29_022025_create_breadwinner_family_members_table'],
         ];
@@ -98,15 +104,27 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
 
     #[\PHPUnit\Framework\Attributes\DataProvider('humanitarianApplications')]
     public function test_humanitarian_application_review_and_correction(
-        string $form, string $module, string $table, string $members, string $foreignKey, string $identityField,
-        string $tableMigration, string $memberMigration,
+        string $form, string $module, string $table, ?string $members, ?string $foreignKey, string $identityField,
+        string $tableMigration, ?string $memberMigration,
     ): void
     {
         $account = $this->account();
         foreach (['2025_08_23_110159_create_governorates_table', '2025_08_23_110160_create_cities_table',
             '2025_08_23_110209_create_areas_table', $tableMigration, $memberMigration,
             '2026_12_20_010000_add_humanitarian_review_workflow_columns', '2026_12_20_020000_add_humanitarian_application_fields', '2026_12_20_030000_create_association_legacy_corrections', '2026_12_20_040000_widen_humanitarian_national_ids'] as $migration) {
+            if ($migration === null) { continue; }
             (require database_path('migrations/'.$migration.'.php'))->up();
+        }
+        if ($form === 'orphans') {
+            (require database_path('migrations/2025_10_17_090201_create_deceaseds_table.php'))->up();
+        }
+        $coordinatesMigration = match ($form) {
+            'amputation' => '2026_01_08_103622_add_columns01_to_table_amputation_cases',
+            'housing' => '2026_01_08_103632_add_columns01_to_table_solidarity_housings',
+            default => null,
+        };
+        if ($coordinatesMigration) {
+            (require database_path('migrations/'.$coordinatesMigration.'.php'))->up();
         }
         $governorate = DB::table('governorates')->insertGetId(['name' => 'Cairo']);
         $city = DB::table('cities')->insertGetId(['name' => 'Abdeen', 'governorate_id' => $governorate]);
@@ -148,11 +166,42 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
             $input['husband_location'] = 'Test';
             $input['head_is_employed'] = '0';
         }
+        $legacyCase = in_array($form, ['housing', 'amputation', 'orphans'], true);
+        $address = $legacyCase ? 'address' : 'detailed_address';
+        $identity = $legacyCase ? '123456789' : '12345678901234';
+        if ($legacyCase) {
+            $input = [...$input, 'national_id' => $identity, 'primary_phone' => '01012345678', 'secondary_phone' => '01112345678',
+                'address' => 'Test address', 'housing_status' => 'hosted', 'marital_status' => 'single', 'health_status' => 'Test',
+                'entry_date' => '2025-01-01', 'amputation_date' => '2025-02-01', 'amputation_place' => 'Test',
+                'injury_cause' => 'Test', 'amputated_part' => 'Test', 'needs_prosthetic' => '0', 'received_aid_from_haq' => '0',
+                'aid_type' => 'Test', 'companion_name' => 'Synthetic Companion Full Name', 'companion_national_id' => '987654321',
+                'companion_phone' => '01012345678', 'family_members_count' => 1, 'family_composition' => 'Test',
+                'economic_status' => 'Test', 'gender' => 'male', 'monthly_income' => 0, 'income_source' => 'Test',
+                'latitude' => 30, 'longitude' => 31];
+            foreach (['case_id', 'case_passport', 'case_entry_stamp', 'medical_reports', 'rent_contract', 'image'] as $field) {
+                $input[$field] = UploadedFile::fake()->image($field.'.jpg');
+            }
+            $input['family_members'][0] += ['national_id' => '987654321', 'passport_number' => 'TEST',
+                'education_level' => 'Test', 'health_status' => 'Test'];
+        }
+        if ($form === 'orphans') {
+            $input += ['phone' => '01012345678', 'phone2' => '01112345678', 'relation' => 'uncle'];
+            foreach (['guardian_id', 'guardian_passport', 'guardian_entry_stamp', 'death_certificate'] as $field) {
+                $input[$field] = UploadedFile::fake()->image($field.'.jpg');
+            }
+            $input['deceased'] = ['type' => 'father_orphan', 'father_name' => 'Synthetic Father',
+                'father_death_date' => '2020-01-01', 'father_death_reason' => 'Test', 'father_job' => 'Test', 'income' => 0];
+            $input['orphans'] = [$input['family_members'][0] + ['gender' => 'male', 'lives_with_guardian' => '1',
+                'education_stage' => 'Test', 'study_type' => 'onsite', 'has_chronic_disease' => '0']];
+            foreach (['orphan_passport', 'orphan_entry_stamp', 'orphan_birth_certificate'] as $field) {
+                $input['orphans'][0][$field] = UploadedFile::fake()->image($field.'.jpg');
+            }
+        }
         $this->withToken($token)->post($path.'/submit', $input, ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('data.status', 'pending');
         $case = DB::table($table)->where('user_id', $account->user_id)->first();
         $this->assertNotNull($case);
-        $this->assertDatabaseHas($members, [$foreignKey => $case->id]);
+        if ($members) { $this->assertDatabaseHas($members, [$foreignKey => $case->id]); }
 
         [$staff] = $this->actor();
         $this->app['auth']->forgetGuards();
@@ -160,7 +209,7 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         $record = $this->withToken($this->token($staff))->getJson($url)->assertOk()->json('data.record');
         $this->postJson($url.'/action', ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
             'expected_revision' => $record['_revision'], 'action' => 'review', 'case_description' => 'Test case',
-            'researcher_opinion' => 'Test opinion', 'deserves_support' => false, 'deserve_reason' => 'Test decision'])->assertOk();
+            'researcher_opinion' => 'Test opinion', ...($legacyCase ? ['family_deserves' => 'no', 'family_reason' => 'Test decision'] : ['deserves_support' => false, 'deserve_reason' => 'Test decision'])])->assertOk();
 
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson($path)->assertOk()
@@ -172,18 +221,18 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
         $record = $this->withToken($staffToken)->getJson($url)->assertOk()->json('data.record');
         $this->postJson($url.'/action', ['operation_id' => (string) \Illuminate\Support\Str::uuid(),
             'expected_revision' => $record['_revision'], 'action' => 'request_correction',
-            'field' => 'detailed_address', 'reason' => 'Update address'])->assertOk();
+            'field' => $address, 'reason' => 'Update address'])->assertOk();
         $this->app['auth']->forgetGuards();
         $revision = $this->withToken($token)->getJson($path)->assertOk()->assertJsonPath('data.form.status', 'correction_requested')
-            ->assertJsonPath('data.initial.detailed_address', 'Test address')->assertJsonCount(1, 'data.fields')
+            ->assertJsonPath('data.initial.'.$address, 'Test address')->assertJsonCount(1, 'data.fields')
             ->assertJsonPath('data.read_only', false)->json('data.correction_revision');
-        $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'national_id' => '98765432101234'])->assertUnprocessable();
-        $this->postJson($path.'/submit', ['detailed_address' => 'Old version', 'correction_revision' => 'stale'])->assertConflict();
-        $this->postJson($path.'/submit', ['detailed_address' => 'Updated address', 'correction_revision' => $revision])->assertOk()->assertJsonPath('data.status', 'pending');
-        $this->assertDatabaseHas($table, ['id' => $case->id, 'detailed_address' => 'Updated address', $identityField => '12345678901234']);
+        $this->postJson($path.'/submit', [$address => 'Updated address', 'national_id' => '98765432101234'])->assertUnprocessable();
+        $this->postJson($path.'/submit', [$address => 'Old version', 'correction_revision' => 'stale'])->assertConflict();
+        $this->postJson($path.'/submit', [$address => 'Updated address', 'correction_revision' => $revision])->assertOk()->assertJsonPath('data.status', 'pending');
+        $this->assertDatabaseHas($table, ['id' => $case->id, $address => 'Updated address', $identityField => $identity]);
         $this->assertDatabaseCount($table, 1);
         $this->getJson($path)->assertOk()->assertJsonPath('data.form.status', 'pending')->assertJsonPath('data.read_only', true);
-        $this->postJson($path.'/submit', ['detailed_address' => 'Replay'])->assertConflict();
+        $this->postJson($path.'/submit', [$address => 'Replay'])->assertConflict();
     }
 
     public function test_official_egypt_locations_import_and_parent_lookup(): void
