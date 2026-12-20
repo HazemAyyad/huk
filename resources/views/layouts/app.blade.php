@@ -9,9 +9,6 @@
     <meta name="google-site-verification" content="kk5Fdpx355TSI9qMxCMUXQ9bBhFZu0DveMlcV-H1Qzk" />
     <meta name="description" content="{{ __('messages.haq_description') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    @if(session()->has('association_legacy_form'))
-        <meta name="haq-legacy-base-url" content="{{ url('/') }}">
-    @endif
     <meta name="google-maps-api-key" content="{{ config('services.google_maps.key') }}">
     
     <!--icon-->
@@ -129,7 +126,7 @@
     </script>
     @stack('scripts')
 
-    <script src="{{ session()->has('association_legacy_form') ? asset(ltrim((string) mix('js/app.js'), '/')) : mix('js/app.js') }}" defer></script>
+    <script src="{{ mix('js/app.js') }}" defer></script>
 </body>
 
 </html>

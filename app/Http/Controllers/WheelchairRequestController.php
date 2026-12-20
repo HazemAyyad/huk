@@ -61,10 +61,9 @@ class WheelchairRequestController extends Controller
     /**
      * حفظ الطلب
      */
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-
-        $request->validate([
+        return [
 
             'full_name'            => 'required|string|max:255',
             'national_id'          => 'required|unique:wheelchair_requests,national_id',
@@ -92,7 +91,13 @@ class WheelchairRequestController extends Controller
 
             'notes'                => 'nullable|string',
 
-        ], [
+        ];
+    }
+
+    public function store(Request $request)
+    {
+
+        $request->validate(self::registrationRules($request), [
 
             'required' => 'حقل :attribute مطلوب.',
             'image'    => 'حقل :attribute يجب أن يكون صورة.',

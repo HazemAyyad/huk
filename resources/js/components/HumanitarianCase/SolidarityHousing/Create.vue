@@ -1810,7 +1810,7 @@ export default {
         async getGovernorates() {
             this.isLoading = true;
             try {
-                const { data } = await axios.get("/governorates/get");
+                const { data } = await axios.get("/governorates");
                 this.governorates = data;
             } catch (e) {
                 // silent

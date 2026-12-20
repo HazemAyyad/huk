@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\Association\AssociationLegacyForms;
+use App\Services\Association\AssociationLegacyNativeForms;
 use Illuminate\Http\Request;
 
 final class AssociationLegacyFormsController extends Controller
@@ -13,17 +14,20 @@ final class AssociationLegacyFormsController extends Controller
         return response()->json(['data' => ['items' => $forms->items($request->user())]])->header('Cache-Control', 'private, no-store');
     }
 
-    public function issue(Request $request, string $form, AssociationLegacyForms $forms)
+    public function schema(Request $request, string $form, AssociationLegacyNativeForms $forms)
     {
-        return response()->json(['data' => $forms->issue($request->user(), $form)])->header('Cache-Control', 'private, no-store');
+        return response()->json(['data' => $forms->schema($request->user(), $form)])->header('Cache-Control', 'private, no-store');
     }
 
-    public function open(Request $request, string $form, AssociationLegacyForms $forms)
+    public function submit(Request $request, string $form, AssociationLegacyNativeForms $forms)
     {
-        $session = $forms->consume($form, (string) $request->header('X-Haq-Form-Ticket'));
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-        $request->session()->put('association_legacy_form', $session);
-        return redirect('/'.$forms->definition($form)[2])->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+        return response()->json(['data' => $forms->submit($request->user(), $form, $request)]);
     }
+
+    public function locations(Request $request, AssociationLegacyNativeForms $forms)
+    {
+        $data = $request->validate(['level' => 'required|in:governorates,cities,areas', 'parent' => 'nullable|integer|min:1']);
+        return response()->json(['data' => ['items' => $forms->locations($request->user(), $data['level'], $data['parent'] ?? null)]])->header('Cache-Control', 'private, no-store');
+    }
+
 }

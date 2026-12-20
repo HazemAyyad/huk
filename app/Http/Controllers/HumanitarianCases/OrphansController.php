@@ -35,9 +35,9 @@ class OrphansController extends Controller
     }
 
 
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $data = $request->validate([
+        return [
             'full_name' => [
                 'required',
                 'string',
@@ -119,7 +119,12 @@ class OrphansController extends Controller
             'orphans.*.orphan_passport' => 'required',
             'orphans.*.orphan_entry_stamp' => 'required',
             'orphans.*.orphan_birth_certificate' => 'required',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();

@@ -24,9 +24,9 @@ class FamilyBreadwinnerController extends Controller
         return view('humanitarian-cases.families.create');
     }
     
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $data = $request->validate([
+        return [
             // بيانات الأم (رب الأسرة بدون معيل)
             'wife_full_name' => [
                 'required',
@@ -96,7 +96,12 @@ class FamilyBreadwinnerController extends Controller
             'members.*.passport_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'members.*.entry_stamp_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'members.*.medical_reports_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();

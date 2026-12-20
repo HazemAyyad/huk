@@ -23,9 +23,9 @@ class AmputationController extends Controller
         return view('humanitarian-cases.amputation.create');
     }
 
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $data = $request->validate([
+        return [
             'full_name' => [
                 'required',
                 'string',
@@ -76,7 +76,12 @@ class AmputationController extends Controller
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
             'image' => 'required',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();

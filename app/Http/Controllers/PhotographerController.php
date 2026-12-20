@@ -31,26 +31,15 @@ class PhotographerController extends Controller
         return view('photographer.form', compact('ad'));
     }
 
-    public function form(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $ip = $request->ip();
-
-        // تحقق هل هذا IP سجل مسبقًا
-        $exists = PhotographerApplication::where('ip_address', $ip)->exists();
-
-        if ($exists) {
-            return redirect()->route('photographer.index')
-                ->with('error', 'لا يمكن التسجيل أكثر من مرة من نفس الجهاز');
-        }
-
-        // قواعد التحقق الميدانية
-        $rules = [
+        return [
             'full_name' => 'required|string|max:255',
             'personal_photo' => 'required|image|mimes:jpeg,png,jpg|max:2048',
-            'governorate' => 'required|string|max:100', 
+            'governorate' => 'required|string|max:100',
             'national_id' => 'required|string|max:20|unique:photographer_applications,national_id',
             'phone_egypt' => 'required|string|max:20|regex:/^01[0-9]{9}$/',
-            'passport' => 'required|image|mimes:jpeg,png,jpg|max:2048', 
+            'passport' => 'required|image|mimes:jpeg,png,jpg|max:2048',
             'age' => 'required|integer|min:18|max:100',
             'camera_equipment' => 'required|string|max:255',
             'phone_egypt_2' => 'required|string|max:20',
@@ -66,6 +55,22 @@ class PhotographerController extends Controller
             'experience_details' => 'required_if:has_experience,1|nullable|string|max:500',
             'case_details' => 'nullable|string|max:500',
         ];
+    }
+
+    public function form(Request $request)
+    {
+        $ip = $request->ip();
+
+        // تحقق هل هذا IP سجل مسبقًا
+        $exists = PhotographerApplication::where('ip_address', $ip)->exists();
+
+        if ($exists) {
+            return redirect()->route('photographer.index')
+                ->with('error', 'لا يمكن التسجيل أكثر من مرة من نفس الجهاز');
+        }
+
+        // قواعد التحقق الميدانية
+        $rules = self::registrationRules($request);
 
         // رسائل الخطأ المخصصة
         $messages = [

@@ -1,8 +1,5 @@
 <?php
 
-\Illuminate\Support\Facades\Route::get('/association-app/forms/{form}/open', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'open'])
-    ->where('form', '[a-z-]+')->middleware('throttle:20,1')->name('association.legacy.open');
-
 \Illuminate\Support\Facades\Route::get('/association-media/{upload}', [\App\Http\Controllers\Api\AssociationMediaController::class, 'show'])
     ->middleware('auth')->whereUuid('upload')->name('association.media');
 

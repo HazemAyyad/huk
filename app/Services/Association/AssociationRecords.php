@@ -83,6 +83,11 @@ final class AssociationRecords
         'experience_details' => 'تفاصيل الخبرة', 'case_details' => 'تفاصيل الحالة', 'username' => 'اسم المستخدم',
     ];
 
+    public static function fieldLabel(string $key): string
+    {
+        return self::LABELS[$key] ?? Str::headline($key);
+    }
+
     public function __construct(private AssociationAccess $access, private AssociationOperations $operations) {}
 
     public function model(string $module): Model

@@ -40,7 +40,6 @@
     <section class="bg-[#F4F7FF] py-14 lg:py-[90px] dark:bg-dark">
         <div class="container mx-auto px-4">
             <div class="flex flex-wrap -mx-4">
-                @if(session('association_legacy_form.form') !== 'breadwinner')
                 <div class="w-full px-4">
                     <div class="wow fadeInUp relative max-w-11/12 overflow-hidden rounded-xl shadow-form bg-white dark:bg-dark-2 py-14 px-8 text-center sm:px-12 md:px-[60px]"
                         data-wow-delay=".15s">
@@ -64,8 +63,7 @@
                         </h4>
                     </div>
                 </div>
-                @else
-                <div class="w-full px-4">
+                {{-- <div class="w-full px-4">
                     <div class="wow fadeInUp relative max-w-11/12 overflow-hidden rounded-xl shadow-form bg-white dark:bg-dark-2 py-14 px-8 text-center sm:px-12 md:px-[60px]"
                         data-wow-delay=".15s" id="app">
 
@@ -76,8 +74,7 @@
 
                         <humanitarian-case-families-create-component></humanitarian-case-families-create-component>
                     </div>
-                </div>
-                @endif
+                </div> --}}
             </div>
         </div>
     </section>

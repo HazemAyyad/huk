@@ -1465,7 +1465,7 @@ export default {
                     }
                 });
                 const res = await axios.post(
-                    "/users/humanitarian-cases/family-breadwinners/store",
+                    "/users/humanitarian-cases/families-without-breadwinner/store",
                     fd,
                     {
                         headers: { "Content-Type": "multipart/form-data" },

@@ -26,9 +26,9 @@ class SolidarityHousingController extends Controller
         return view('humanitarian-cases.solidarity-housing.create');
     }
 
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $validation = $request->validate([
+        return [
             'full_name' => [
                 'required',
                 'string',
@@ -97,11 +97,16 @@ class SolidarityHousingController extends Controller
             'family_members.*.relation' => 'required|string',
             'family_members.*.education_level' => 'required|string',
             'family_members.*.health_status' => 'required|string',
-            'family_members.*.disease_type' => 'sametimes|string',
+            'family_members.*.disease_type' => 'sometimes|string',
             'family_members.*.has_disability' => 'sometimes|boolean',
             'family_members.*.disability_type' => 'sometimes|string',
             'family_members.*.disability_description' => 'sometimes|string',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $validation = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();

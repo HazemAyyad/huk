@@ -62,17 +62,9 @@ class AmputationDetailController extends Controller
     | حفظ البيانات
     |--------------------------------------------------------------------------
     */
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $user = Auth::user();
-
-        if (!$user->telegramUser) {
-            abort(403);
-        }
-
-        $telegram = $user->telegramUser;
-
-        $request->validate([
+        return [
 
             'birth_date' => 'required|date',
             'age' => 'required|integer',
@@ -117,7 +109,20 @@ class AmputationDetailController extends Controller
             'companion_birth_date' => 'required_if:needs_companion,1|date|nullable',
             'companion_relationship' => 'required_if:needs_companion,1|string|nullable',
 
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $user = Auth::user();
+
+        if (!$user->telegramUser) {
+            abort(403);
+        }
+
+        $telegram = $user->telegramUser;
+
+        $request->validate(self::registrationRules($request));
 
         try {
 

@@ -1781,7 +1781,7 @@ export default {
                     }
                 });
                 const res = await axios.post(
-                    "/users/humanitarian-cases/patient-cases/store",
+                    "/users/humanitarian-cases/sick/store",
                     fd,
                     {
                         headers: { "Content-Type": "multipart/form-data" },

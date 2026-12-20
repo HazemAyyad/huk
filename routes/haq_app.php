@@ -50,7 +50,9 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
         Route::post('association/inbox/{notification}/acknowledge', [\App\Http\Controllers\Api\AssociationNotificationsController::class, 'acknowledge'])->whereNumber('notification');
         Route::get('association/forms', [\App\Http\Controllers\Api\AssociationFormsController::class, 'portalIndex']);
         Route::get('association/legacy-forms', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'index']);
-        Route::post('association/legacy-forms/{form}/open', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'issue'])->where('form', '[a-z-]+');
+        Route::get('association/legacy-forms/locations', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'locations']);
+        Route::get('association/legacy-forms/{form}', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'schema'])->where('form', '[a-z-]+');
+        Route::post('association/legacy-forms/{form}/submit', [\App\Http\Controllers\Api\AssociationLegacyFormsController::class, 'submit'])->where('form', '[a-z-]+');
         Route::get('association/forms/{form}', [\App\Http\Controllers\Api\AssociationFormsController::class, 'portalShow'])->whereNumber('form');
         Route::post('association/forms/{form}/submit', [\App\Http\Controllers\Api\AssociationFormsController::class, 'submit'])->whereNumber('form');
         Route::post('association/forms/{form}/media', [\App\Http\Controllers\Api\AssociationFormsController::class, 'upload'])->whereNumber('form');

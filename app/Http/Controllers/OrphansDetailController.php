@@ -72,18 +72,9 @@ class OrphansDetailController extends Controller
     | حفظ البيانات
     |--------------------------------------------------------------------------
     */
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $user = Auth::user();
-
-        if (!$user->telegramUser) {
-            abort(403);
-        }
-
-        $telegramUser = $user->telegramUser;
-        $telegramUserId = $telegramUser->id;
-
-        $request->validate([
+        return [
 
             // بيانات ولي الأمر
             'birth_date' => 'required|date',
@@ -121,7 +112,21 @@ class OrphansDetailController extends Controller
             'members.*.has_chronic_disease' => 'required_if:members.*.is_orphan,1|nullable|boolean',
             'members.*.has_disability' => 'required_if:members.*.is_orphan,1|nullable|boolean',
 
-        ], [
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $user = Auth::user();
+
+        if (!$user->telegramUser) {
+            abort(403);
+        }
+
+        $telegramUser = $user->telegramUser;
+        $telegramUserId = $telegramUser->id;
+
+        $request->validate(self::registrationRules($request), [
 
             /* ========================= */
             /* الرسائل العامة بالعربي */

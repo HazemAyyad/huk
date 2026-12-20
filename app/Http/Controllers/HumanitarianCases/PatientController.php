@@ -25,9 +25,9 @@ class PatientController extends Controller
         return view('humanitarian-cases.patient.create');
     }
 
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $data = $request->validate([
+        return [
             // بيانات المريض الرئيسي
             'full_name' => [
                 'required',
@@ -110,7 +110,12 @@ class PatientController extends Controller
             'family_members.*.passport_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'family_members.*.entry_stamp_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'family_members.*.medical_reports_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();

@@ -26,9 +26,9 @@ class StrandedFamilyController extends Controller
         return view('humanitarian-cases.stranded.create');
     }
 
-    public function store(Request $request)
+    public static function registrationRules(Request $request): array
     {
-        $data = $request->validate([
+        return [
             // بيانات رب الأسرة (الأب - العالق)
             'head_full_name' => [
                 'required',
@@ -99,7 +99,12 @@ class StrandedFamilyController extends Controller
             'members.*.passport_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'members.*.entry_stamp_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
             'members.*.medical_reports_attachment' => 'nullable|mimes:jpg,jpeg,png,pdf|max:1024',
-        ]);
+        ];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(self::registrationRules($request));
 
         try {
             DB::beginTransaction();
