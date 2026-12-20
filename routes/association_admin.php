@@ -30,6 +30,7 @@ Route::prefix('association')->group(function (): void {
     Route::match(['get', 'post'], 'threads/live', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'live'])->middleware('throttle:30,1');
     Route::post('threads/{thread}/voice-calls', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'start'])->whereNumber('thread');
     Route::get('voice-calls/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'show'])->whereUuid('call');
+    Route::post('voice-calls/{call}/media', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'media'])->whereUuid('call');
     Route::post('voice-calls/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'respond'])->whereUuid('call');
     Route::get('threads/{thread}', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'show'])->whereNumber('thread');
     Route::post('threads/{thread}/messages', [\App\Http\Controllers\Api\AssociationConversationsController::class, 'send'])->whereNumber('thread');

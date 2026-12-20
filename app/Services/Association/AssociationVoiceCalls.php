@@ -43,6 +43,10 @@ final class AssociationVoiceCalls
                     'status' => $idOfAccount === $account->id ? 'caller' : 'invited', 'created_at' => $now, 'updated_at' => $now]);
             }
 
+            DB::afterCommit(function () use ($account, $peers, $id, $threadId): void {
+                app(AssociationChatLive::class)->changed([$account->id, ...$peers]);
+                app(AssociationPush::class)->ringVoiceCall($id, $threadId, $peers);
+            });
             return $this->show($account, $id);
         }, fn (array $result) => $this->show($account, $result['id']));
     }
@@ -55,6 +59,28 @@ final class AssociationVoiceCalls
             'participant_status' => $participant->status, 'caller_id' => $call->caller_id,
             'ring_expires_at' => \Illuminate\Support\Carbon::parse($call->ringing_at)
                 ->addSeconds((int) config('association.call_ring_seconds'))->toIso8601String()];
+    }
+
+    public function media(AppAccount $account, string $id): array
+    {
+        $this->checkEnabled();
+        [$call, $participant] = $this->participant($account, $id);
+        $thread = DB::table('association_threads')->where('id', $call->thread_id)->first() ?? abort(404);
+        abort_unless($this->conversations->canSend($account, $thread), 403);
+        abort_unless($call->status === 'active' && in_array($participant->status, ['caller', 'accepted'], true), 409, 'voice_not_accepted');
+        $appId = (string) config('association.voice.agora_app_id');
+        $certificate = (string) config('association.voice.agora_certificate');
+        abort_unless(ctype_xdigit($appId) && strlen($appId) === 32 && ctype_xdigit($certificate) && strlen($certificate) === 32, 503, 'voice_provider_unavailable');
+
+        $lifetime = 900;
+        $uid = (int) $account->id;
+        $token = \Ecoleplus\Agora\Token\RtcTokenBuilder2::buildTokenWithUid(
+            $appId, $certificate, $call->room, $uid,
+            \Ecoleplus\Agora\Token\RtcTokenBuilder2::ROLE_PUBLISHER, $lifetime, $lifetime,
+        );
+        abort_if($token === '', 503, 'voice_token_unavailable');
+
+        return ['app_id' => $appId, 'channel' => $call->room, 'uid' => $uid, 'token' => $token, 'expires_in' => $lifetime];
     }
 
     public function respond(AppAccount $account, string $id, string $action): array
@@ -92,6 +118,8 @@ final class AssociationVoiceCalls
                         ? (int) \Illuminate\Support\Carbon::parse($call->answered_at)->diffInSeconds($now) : 0];
                 }
             }
+            $participants = (clone $states)->pluck('account_id')->all();
+            DB::afterCommit(fn () => app(AssociationChatLive::class)->changed($participants));
             if ($values !== []) {
                 DB::table('association_calls')->where('id', $id)->update([...$values, 'updated_at' => $now]);
             }

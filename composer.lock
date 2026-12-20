@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2d342b39fa313e163b852cbb3b231848",
+    "content-hash": "b801889e3e2e76d345214ba5555ca471",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -702,6 +702,40 @@
                 }
             ],
             "time": "2024-10-09T13:47:03+00:00"
+        },
+        {
+            "name": "ecoleplus/agora",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://gitlab.com/ecoleplus/agora-php.git",
+                "reference": "1228ea1b79545a613b16666dbc76578838a2d1f9"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://gitlab.com/api/v4/projects/ecoleplus%2Fagora-php/repository/archive.zip?sha=1228ea1b79545a613b16666dbc76578838a2d1f9",
+                "reference": "1228ea1b79545a613b16666dbc76578838a2d1f9",
+                "shasum": ""
+            },
+            "default-branch": true,
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Ecoleplus\\Agora\\Token\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "authors": [
+                {
+                    "name": "Ecoleplus",
+                    "email": "743038-ecoleplus@users.noreply.gitlab.com"
+                }
+            ],
+            "support": {
+                "issues": "https://gitlab.com/ecoleplus/agora-php/-/issues",
+                "source": "https://gitlab.com/ecoleplus/agora-php/-/tree/main"
+            },
+            "time": "2025-05-18T01:53:23+00:00"
         },
         {
             "name": "egulias/email-validator",
@@ -9970,7 +10004,9 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "ecoleplus/agora": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

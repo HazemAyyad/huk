@@ -27,9 +27,13 @@ final class AssociationConversationsTest extends AssociationTestCase
         $call = $this->postJson($start, $input)->assertOk()->assertJsonPath('data.status', 'ringing')->json('data.id');
         $this->postJson($start, $input)->assertOk()->assertJsonPath('data.id', $call);
         $staffUrl = '/api/v2/admin/association/voice-calls/'.$call;
+        config(['association.voice.agora_app_id' => str_repeat('a', 32), 'association.voice.agora_certificate' => str_repeat('b', 32)]);
+        $this->postJson('/api/v2/association/voice-calls/'.$call.'/media')->assertConflict();
         $this->withToken($this->token($other))->getJson($staffUrl)->assertNotFound();
         $this->withToken($this->token($staff))->postJson($staffUrl, ['action' => 'accept'])
             ->assertOk()->assertJsonPath('data.status', 'active');
+        $this->postJson($staffUrl.'/media')->assertOk()->assertJsonPath('data.uid', $staff->id)
+            ->assertJsonStructure(['data' => ['token', 'channel', 'expires_in']])->assertJsonMissingPath('data.certificate');
         $this->withToken($ownerToken)->postJson('/api/v2/association/voice-calls/'.$call, ['action' => 'leave'])
             ->assertOk()->assertJsonPath('data.status', 'ended');
     }

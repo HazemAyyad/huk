@@ -11,6 +11,7 @@
     "require": {
         "php": "^8.2",
         "bacon/bacon-qr-code": "^2.0",
+        "ecoleplus/agora": "dev-main",
         "endroid/qr-code": "^5.0",
         "google/auth": "^1.50",
         "intervention/image": "^3.11",

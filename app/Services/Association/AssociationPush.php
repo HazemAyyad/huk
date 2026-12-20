@@ -19,6 +19,36 @@ class AssociationPush extends ReligiousPush
             $path && is_file($path) && ! str_starts_with(str_replace('\\', '/', $path), str_replace('\\', '/', public_path()).'/') && Schema::hasTable('association_push_attempts');
     }
 
+    public function ringVoiceCall(string $callId, int $threadId, array $accounts): void
+    {
+        if (! $this->ready()) {
+            return;
+        }
+        try {
+            $owner = DB::table('association_threads')->where('id', $threadId)->value('owner_account_id');
+            $token = $this->accessToken();
+            $devices = DB::table('association_devices')->whereIn('account_id', $accounts)
+                ->whereNull('revoked_at')->whereNotNull('fcm_token')->get(['account_id', 'fcm_token']);
+            Http::pool(fn (\Illuminate\Http\Client\Pool $pool) => $devices->map(fn ($device) =>
+                $pool->withToken($token)->connectTimeout(2)->timeout(4)
+                    ->post('https://fcm.googleapis.com/v1/projects/'.config('religious_push.project').'/messages:send', [
+                        'message' => [
+                            'token' => Crypt::decryptString($device->fcm_token),
+                            'notification' => ['title' => 'حق', 'body' => 'مكالمة صوتية واردة'],
+                            'data' => ['kind' => 'haq.voice.v1', 'account_id' => (string) $device->account_id,
+                                'call_id' => $callId, 'thread_id' => (string) $threadId,
+                                'staff' => (int) $owner === (int) $device->account_id ? '0' : '1'],
+                            'android' => ['priority' => 'HIGH', 'ttl' => '45s', 'notification' => [
+                                'channel_id' => 'haq_community_push', 'tag' => 'haq-call-'.$callId, 'sound' => 'default',
+                            ]],
+                        ],
+                    ])
+            )->all());
+        } catch (\Throwable $error) {
+            \Illuminate\Support\Facades\Log::notice('Voice call notification unavailable', ['exception_type' => $error::class]);
+        }
+    }
+
     private function enabled(object $notification): bool
     {
         if ($notification->status !== 'queued' || $notification->withdrawn_at || ($notification->scheduled_at && \Carbon\CarbonImmutable::parse($notification->scheduled_at)->isFuture())) { return false; }

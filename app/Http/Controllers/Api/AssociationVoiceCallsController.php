@@ -18,6 +18,11 @@ final class AssociationVoiceCallsController extends Controller
         return response()->json(['data' => $calls->show($request->user(), $call)])->header('Cache-Control', 'no-store');
     }
 
+    public function media(Request $request, string $call, AssociationVoiceCalls $calls)
+    {
+        return response()->json(['data' => $calls->media($request->user(), $call)])->header('Cache-Control', 'no-store');
+    }
+
     public function respond(Request $request, string $call, AssociationVoiceCalls $calls)
     {
         $data = $request->validate(['action' => 'required|in:accept,reject,leave']);

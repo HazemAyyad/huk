@@ -81,6 +81,18 @@ final class AssociationConversations
         $data['_label'] = $thread->subject;
         $data['_revision'] = $this->operations->revision($thread);
         $data['can_send'] = $this->canSend($account, $thread);
+        $data['voice_enabled'] = config('association.voice.enabled') && $data['can_send']
+            && in_array($thread->kind, ['direct', 'group'], true)
+            && ((int) $thread->owner_account_id === $account->id || $this->access->can($account, 'calls', 'start'));
+        if (config('association.voice.enabled')) {
+            $data['voice_call'] = DB::table('association_calls as c')
+                ->join('association_call_participants as p', 'p.call_id', '=', 'c.id')
+                ->where('c.thread_id', $thread->id)->where('p.account_id', $account->id)
+                ->whereIn('c.status', ['ringing', 'active'])->whereIn('p.status', ['caller', 'invited', 'accepted'])
+                ->where(function ($query): void {
+                    $query->where('c.status', 'active')->orWhere('c.ringing_at', '>', now()->subSeconds((int) config('association.call_ring_seconds')));
+                })->latest('c.created_at')->first(['c.id', 'c.status', 'p.status as participant_status']);
+        }
         $data['unread'] = DB::table('association_thread_messages')->where('thread_id', $thread->id)->where('id', '>', $member->read_through)->where('account_id', '!=', $account->id)->count();
         $data['members'] = [];
         foreach (DB::table('association_thread_members')->where('thread_id', $thread->id)->where('active', true)->orderBy('id')->get() as $peer) {
