@@ -16,7 +16,7 @@ final class AssociationVoiceCalls
 
     public function start(AppAccount $account, int $threadId, array $input): array
     {
-        $this->checkEnabled();
+        $this->checkEnabled($account);
 
         return $this->operations->run($account, "voice.$threadId.start", $input, function () use ($account, $threadId): array {
             $thread = DB::table('association_threads')->where('id', $threadId)->lockForUpdate()->first() ?? abort(404);
@@ -28,7 +28,7 @@ final class AssociationVoiceCalls
             $peers = AppAccount::where('active', true)->where('id', '!=', $account->id)
                 ->whereIn('id', DB::table('association_thread_members')->where('thread_id', $threadId)
                     ->where('active', true)->select('account_id'))->get()
-                ->filter(fn (AppAccount $peer) => $this->conversations->canSend($peer, $thread))->pluck('id')->all();
+                ->filter(fn (AppAccount $peer) => self::enabledFor($peer->id) && $this->conversations->canSend($peer, $thread))->pluck('id')->all();
             abort_if($peers === [], 409, 'voice_no_available_participants');
             $this->expire($threadId);
             abort_if(DB::table('association_calls')->where('thread_id', $threadId)->whereIn('status', ['ringing', 'active'])->exists(), 409, 'voice_call_in_progress');
@@ -53,7 +53,7 @@ final class AssociationVoiceCalls
 
     public function show(AppAccount $account, string $id): array
     {
-        $this->checkEnabled();
+        $this->checkEnabled($account);
         [$call, $participant] = $this->participant($account, $id);
         return ['id' => $call->id, 'thread_id' => $call->thread_id, 'status' => $call->status,
             'participant_status' => $participant->status, 'caller_id' => $call->caller_id,
@@ -63,7 +63,7 @@ final class AssociationVoiceCalls
 
     public function media(AppAccount $account, string $id): array
     {
-        $this->checkEnabled();
+        $this->checkEnabled($account);
         [$call, $participant] = $this->participant($account, $id);
         $thread = DB::table('association_threads')->where('id', $call->thread_id)->first() ?? abort(404);
         abort_unless($this->conversations->canSend($account, $thread), 403);
@@ -85,7 +85,7 @@ final class AssociationVoiceCalls
 
     public function respond(AppAccount $account, string $id, string $action): array
     {
-        $this->checkEnabled();
+        $this->checkEnabled($account);
 
         return DB::transaction(function () use ($account, $id, $action): array {
             [$call, $participant] = $this->participant($account, $id, true);
@@ -154,8 +154,15 @@ final class AssociationVoiceCalls
             ->update(['status' => 'missed', 'ended_at' => now(), 'updated_at' => now()]);
     }
 
-    private function checkEnabled(): void
+    public static function enabledFor(int $account): bool
     {
-        abort_unless(config('association.voice.enabled'), 404);
+        $testAccounts = config('association.voice.test_accounts', []);
+        return (bool) config('association.voice.enabled') &&
+            ($testAccounts === [] || in_array($account, $testAccounts, true));
+    }
+
+    private function checkEnabled(AppAccount $account): void
+    {
+        abort_unless(self::enabledFor($account->id), 404);
     }
 }

@@ -25,6 +25,7 @@ return [
     ],
     'voice' => [
         'enabled' => (bool) env('HAQ_VOICE_ENABLED', false),
+        'test_accounts' => array_values(array_filter(array_map('intval', explode(',', (string) env('HAQ_VOICE_TEST_ACCOUNTS', ''))))),
         'agora_app_id' => env('HAQ_AGORA_APP_ID'),
         'agora_certificate' => env('HAQ_AGORA_APP_CERTIFICATE'),
     ],

@@ -39,7 +39,7 @@ class AssociationPush extends ReligiousPush
                                 'call_id' => $callId, 'thread_id' => (string) $threadId,
                                 'staff' => (int) $owner === (int) $device->account_id ? '0' : '1'],
                             'android' => ['priority' => 'HIGH', 'ttl' => '45s', 'notification' => [
-                                'channel_id' => 'haq_community_push', 'tag' => 'haq-call-'.$callId, 'sound' => 'default',
+                                'channel_id' => 'haq_voice_calls', 'tag' => 'haq-call-'.$callId, 'sound' => 'default',
                             ]],
                         ],
                     ])
