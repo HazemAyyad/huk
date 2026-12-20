@@ -9,6 +9,51 @@ use Tests\Support\AssociationTestCase;
 final class AssociationReportsTest extends AssociationTestCase
 {
     private const BASE = '/api/v2/admin/association/';
+    public function test_event_distribution_report_filters_the_same_beneficiaries_for_preview_and_export(): void
+    {
+        $allowed = $this->category('Allowed'); $hidden = $this->category('Hidden');
+        $attended = $this->beneficiary($allowed, '123456789');
+        $absent = $this->beneficiary($allowed, '123456788');
+        $outside = $this->beneficiary($hidden, '123456787');
+        $event = DB::table('events')->insertGetId(['name' => 'Distribution', 'event_date' => now()->toDateString()]);
+        foreach ([$attended, $absent, $outside] as $id) {
+            DB::table('message_logs')->insert(['event_id' => $event, 'telegram_user_id' => $id, 'message' => 'Invitation', 'message_type' => 'invitation',
+                'attended_at' => $id === $attended ? now() : null]);
+        }
+        DB::table('message_logs')->insert(['event_id' => $event, 'telegram_user_id' => $attended, 'message' => 'Received', 'message_type' => 'received']);
+        [$account] = $this->actor(['admin.enter', 'association.enter', 'association.message-log.export', 'association.beneficiaries.view'], 'reporter', false, [$allowed]);
+        $this->withToken($this->token($account));
+        $this->getJson(self::BASE.'lookup/events?for_module=message-log')->assertOk()->assertJsonPath('data.items.0.id', $event);
+        $this->getJson(self::BASE.'lookup/categories?for_module=beneficiaries')->assertOk()->assertJsonPath('data.items.0.id', $allowed);
+        foreach (['not_attended' => $absent, 'not_received' => $absent, 'attended' => $attended, 'received' => $attended] as $status => $person) {
+            $url = self::BASE.'exports/message-log?event_id='.$event.'&event_status='.$status;
+            $this->getJson($url.'&metadata=1')->assertOk()->assertJsonPath('data.rows', 1)->assertJsonPath('data.sample.0.telegram_user_id', $person);
+        }
+        $this->getJson(self::BASE.'exports/message-log?event_id='.$event.'&event_status=not_received&q=123456788&metadata=1')->assertOk()
+            ->assertJsonPath('data.sample.0.national_id', '123456788');
+    }
+
+    public function test_ramadan_distribution_totals_and_embassy_attendance_filters(): void
+    {
+        foreach (['2026_02_19_004154_create_ramadan_beneficiaries_table', '2026_02_19_004857_create_ramadan_distributions_table',
+            '2026_03_06_162541_add_audit_fields_to_ramadan_beneficiaries', '2026_03_09_154813_create_embassy_event_attendees_table'] as $migration) {
+            (require database_path('migrations/'.$migration.'.php'))->up();
+        }
+        $first = DB::table('ramadan_beneficiaries')->insertGetId(['full_name' => 'First', 'national_id' => '123456789', 'daily_meals' => 4]);
+        $second = DB::table('ramadan_beneficiaries')->insertGetId(['full_name' => 'Second', 'national_id' => '123456788', 'daily_meals' => 3]);
+        $today = now()->toDateString();
+        DB::table('ramadan_distributions')->insert(['beneficiary_id' => $first, 'distribution_date' => $today, 'meals_taken' => 4]);
+        DB::table('ramadan_distributions')->insert(['beneficiary_id' => $second, 'distribution_date' => now()->subDay()->toDateString(), 'meals_taken' => 3]);
+        DB::table('embassy_event_attendees')->insert(['full_name' => 'Present', 'type' => 'patient', 'attended' => true]);
+        DB::table('embassy_event_attendees')->insert(['full_name' => 'Absent', 'type' => 'patient', 'attended' => false]);
+        [$account] = $this->actor(); $this->withToken($this->token($account));
+        $this->getJson(self::BASE.'exports/ramadan-distributions?metadata=1&distribution_date='.$today)->assertOk()
+            ->assertJsonPath('data.rows', 1)->assertJsonPath('data.summary.0.value', 4)->assertJsonPath('data.sample.0.full_name', 'First');
+        $this->getJson(self::BASE.'exports/ramadan-beneficiaries?metadata=1&distribution_date='.$today.'&distribution_status=not_received')->assertOk()
+            ->assertJsonPath('data.rows', 1)->assertJsonPath('data.sample.0.id', $second);
+        $this->getJson(self::BASE.'exports/embassy?metadata=1&attended=0')->assertOk()
+            ->assertJsonPath('data.rows', 1)->assertJsonPath('data.sample.0.full_name', 'Absent')->assertJsonPath('data.summary.1.value', 1);
+    }
 
     public function test_settings_reject_stale_updates_and_never_allow_secret_configuration(): void
     {

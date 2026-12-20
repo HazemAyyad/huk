@@ -186,16 +186,54 @@ final class AssociationRecords
                 default => null,
             };
         }
+        if ($module === 'message-log' && ! empty($filter['event_status'])) {
+            $status = $filter['event_status'];
+            if ($status === 'received') {
+                $query->where('message_type', 'received')->whereIn('delivery_status', ['sent', 'manual']);
+            } elseif (in_array($status, ['attended', 'excused'], true)) {
+                $query->whereNotNull($status.'_at');
+            } else {
+                $query->where('message_type', 'invitation')->whereIn('delivery_status', ['sent', 'manual'])->whereNull('excused_at');
+                if (in_array($status, ['not_attended', 'not_received'], true)) {
+                    $query->whereNotExists(function ($sub) use ($status, $table): void {
+                        $sub->selectRaw('1')->from('message_logs as confirmation')
+                            ->whereColumn('confirmation.event_id', $table.'.event_id')->whereColumn('confirmation.telegram_user_id', $table.'.telegram_user_id')
+                            ->whereNull('confirmation.deleted_at');
+                        if ($status === 'not_attended') { $sub->whereNotNull('confirmation.attended_at'); }
+                        else { $sub->where('confirmation.message_type', 'received')->whereIn('confirmation.delivery_status', ['sent', 'manual']); }
+                    });
+                }
+            }
+        }
+        if ($module === 'embassy' && isset($filter['attended'])) {
+            $query->where($table.'.attended', (bool) $filter['attended']);
+        }
+        if ($module === 'ramadan-distributions' && ! empty($filter['distribution_date'])) {
+            $query->whereDate($table.'.distribution_date', $filter['distribution_date']);
+        }
+        if ($module === 'ramadan-beneficiaries' && ! empty($filter['distribution_status'])) {
+            $date = $filter['distribution_date'] ?? now()->toDateString();
+            $distribution = $this->query('ramadan-distributions', $grant, ['distribution_date' => $date])->select('ramadan_distributions.beneficiary_id');
+            if ($filter['distribution_status'] === 'received') { $query->whereIn($table.'.id', $distribution); }
+            else { $query->whereNotIn($table.'.id', $distribution); }
+        }
         if (isset($filter['status']) && $filter['status'] !== '' && in_array('status', $columns, true)) {
             $query->where($table.'.status', $filter['status']);
         }
         if (! empty($filter['q'])) {
             $fields = array_values(array_intersect(['full_name', 'name', 'title', 'national_id', 'phone', 'whatsapp', 'egypt_number', 'telegram_number', 'email', 'code', 'access_code', 'message'], $columns));
             $search = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr(trim($filter['q']), 0, 120)).'%';
-            if ($fields) {
-                $query->where(function ($query) use ($fields, $search, $table): void {
+            if ($fields || $module === 'message-log') {
+                $query->where(function ($query) use ($fields, $search, $table, $module): void {
                     foreach ($fields as $field) {
                         $query->orWhere($table.'.'.$field, 'like', $search);
+                    }
+                    if ($module === 'message-log') {
+                        $query->orWhereHas('user', function ($person) use ($search): void {
+                            foreach (['full_name', 'national_id', 'egypt_number', 'whatsapp', 'telegram_number', 'address'] as $field) {
+                                $person->orWhere($field, 'like', $search);
+                            }
+                        });
                     }
                 });
             }

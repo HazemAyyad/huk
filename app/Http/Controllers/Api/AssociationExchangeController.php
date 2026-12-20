@@ -27,6 +27,10 @@ final class AssociationExchangeController extends Controller
         $rules += array_fill_keys(array_keys(AssociationRecordRules::LOOKUPS), 'nullable|integer|min:1');
         $rules['form_id'] = 'nullable|integer|min:1';
         if ($module === 'beneficiaries') { $rules += AssociationRecords::BENEFICIARY_FILTER_RULES + ['identity_upload' => 'nullable|uuid']; }
+        if ($module === 'message-log') { $rules['event_status'] = 'nullable|in:received,invitation,attended,excused,not_attended,not_received'; }
+        if ($module === 'embassy') { $rules['attended'] = 'nullable|boolean'; }
+        if (in_array($module, ['ramadan-beneficiaries', 'ramadan-distributions'], true)) { $rules['distribution_date'] = 'nullable|date_format:Y-m-d'; }
+        if ($module === 'ramadan-beneficiaries') { $rules['distribution_status'] = 'nullable|in:received,not_received'; }
         $filter = $request->validate($rules);
         $dataset = app(\App\Services\Association\AssociationExportRows::class)->dataset($request->user(), $module, $grant, $filter);
         $columns = $dataset['columns'];
@@ -35,7 +39,8 @@ final class AssociationExchangeController extends Controller
         if ($request->boolean('metadata')) {
             $sample = [];
             foreach (($dataset['rows'])() as $row) { $sample[] = $row; if (count($sample) >= 20) { break; } }
-            return response()->json(['data' => ['name' => $filename, 'rows' => $dataset['count'], 'columns' => $columns, 'sample' => $sample]])->header('Cache-Control', 'private, no-store');
+            return response()->json(['data' => ['name' => $filename, 'rows' => $dataset['count'], 'columns' => $columns, 'sample' => $sample,
+                ...isset($dataset['summary']) ? ['summary' => $dataset['summary']] : []]])->header('Cache-Control', 'private, no-store');
         }
         app(\App\Services\Association\AssociationOperations::class)->audit($request->user(), $grant, $module, null, 'export', null, ['filter' => $filter, 'last_record_id' => $dataset['last']]);
 

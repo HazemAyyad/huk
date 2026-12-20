@@ -28,6 +28,18 @@ final class AssociationExportRows
             $query = $this->records->query($module, $grant, $filter);
             $table = $query->getModel()->getTable();
             $columns = array_column($this->records->columns($module), 'name');
+            if ($module === 'message-log' && (isset($filter['event_id']) || isset($filter['event_status']))) {
+                $people = $this->records->query('beneficiaries', $grant)->select('telegram_users.id', 'telegram_users.full_name', 'telegram_users.national_id');
+                $query->joinSub($people, 'report_people', fn ($join) => $join->on('report_people.id', '=', $table.'.telegram_user_id'));
+                $query->select($table.'.*', 'report_people.full_name', 'report_people.national_id');
+                $columns = [...$columns, 'full_name', 'national_id'];
+            }
+            if ($module === 'ramadan-distributions' && isset($filter['distribution_date'])) {
+                $people = $this->records->query('ramadan-beneficiaries', $grant)->select('ramadan_beneficiaries.id', 'ramadan_beneficiaries.full_name', 'ramadan_beneficiaries.national_id');
+                $query->joinSub($people, 'report_people', fn ($join) => $join->on('report_people.id', '=', $table.'.beneficiary_id'));
+                $query->select($table.'.*', 'report_people.full_name', 'report_people.national_id');
+                $columns = [...$columns, 'full_name', 'national_id'];
+            }
         } else {
             $table = match ($module) {
                 'forms' => 'association_forms', 'submissions' => 'association_form_submissions', 'notifications' => 'association_notifications',
@@ -64,8 +76,14 @@ final class AssociationExportRows
         $query->where($table.'.id', '<=', $last ?? 0);
         $count = (clone $query)->count();
         abort_if($count > config('association.export_row_limit'), 422, 'ضيّق فلاتر التقرير لتصدير الكشف على دفعات.');
+        $summary = match ($module) {
+            'ramadan-distributions' => [['label' => 'إجمالي الوجبات الموزعة', 'value' => (clone $query)->sum($table.'.meals_taken')]],
+            'embassy' => [['label' => 'الحاضرون', 'value' => (clone $query)->where($table.'.attended', true)->count()],
+                ['label' => 'الغائبون', 'value' => (clone $query)->where($table.'.attended', false)->count()]],
+            default => [],
+        };
         $columns = array_values(array_filter($columns, fn ($column) => ! preg_match('/password|token|secret|credential|api_key|private_key|device_hash|room_name|^room$/i', $column)));
-        return ['columns' => $columns, 'count' => $count, 'last' => $last, 'rows' => function () use ($query, $table, $columns, $module, $account, $filter) {
+        return ['columns' => $columns, 'count' => $count, 'last' => $last, 'summary' => $summary, 'rows' => function () use ($query, $table, $columns, $module, $account, $filter) {
             $direction = $module === 'beneficiaries' && ! empty($filter['sort']) ? 'desc' : 'asc';
             foreach ($query->orderBy($table.'.id', $direction)->cursor() as $record) {
                 // Membership can be withdrawn while the stream is being read.
