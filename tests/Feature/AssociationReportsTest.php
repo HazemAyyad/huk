@@ -9,6 +9,27 @@ use Tests\Support\AssociationTestCase;
 final class AssociationReportsTest extends AssociationTestCase
 {
     private const BASE = '/api/v2/admin/association/';
+    public function test_meat_registration_availability_is_shared_by_web_and_mobile(): void
+    {
+        (require database_path('migrations/2026_04_17_153630_create_meat_registrations_table.php'))->up();
+        \Illuminate\Support\Facades\Cache::put('meat_check_status', 'closed');
+        [$admin] = $this->actor();
+        [$reader] = $this->actor(['admin.enter', 'association.enter', 'association.meat.view'], 'meat-reader');
+        $service = app(\App\Services\Association\MeatRegistrationAvailability::class);
+        $this->assertSame('closed', $service->status());
+        $url = self::BASE.'meat/availability';
+        $input = ['open' => true, 'operation_id' => (string) Str::uuid()];
+        $this->withToken($this->token($reader))->putJson($url, $input)->assertForbidden();
+        $this->getJson(self::BASE.'records/meat')->assertOk()->assertJsonPath('data.registration_open', false)->assertJsonPath('data.can_edit', false);
+        $this->withToken($this->token($admin))->putJson($url, $input)->assertOk()->assertJsonPath('data.registration_open', true);
+        $this->getJson(self::BASE.'records/meat')->assertOk()->assertJsonPath('data.registration_open', true);
+        $this->assertSame('open', $service->status());
+        $service->change();
+        $this->assertSame('closed', $service->status());
+        $this->putJson($url, $input)->assertOk();
+        $this->assertSame('closed', $service->status());
+        $this->assertSame(1, DB::table('association_audit')->where('action', 'registration_availability')->count());
+    }
     public function test_event_distribution_report_filters_the_same_beneficiaries_for_preview_and_export(): void
     {
         $allowed = $this->category('Allowed'); $hidden = $this->category('Hidden');

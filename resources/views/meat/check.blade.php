@@ -1,5 +1,5 @@
 @php
-    $status = \Illuminate\Support\Facades\Cache::get('meat_check_status', 'open');
+    $status = app(\App\Services\Association\MeatRegistrationAvailability::class)->status();
 @endphp
 
 <!DOCTYPE html>

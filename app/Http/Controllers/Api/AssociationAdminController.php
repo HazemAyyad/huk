@@ -126,11 +126,23 @@ final class AssociationAdminController extends Controller
         $actions = array_values(array_filter($definition['actions'], fn ($action) => $this->access->allows($grant, $module, $action)));
         if ($module === 'beneficiaries' && in_array('update', $actions, true)) { $actions[] = 'unblock'; }
         return ['module' => $module, 'title' => $definition['title'], 'title_en' => $definition['english'],
+            ...$module === 'meat' ? ['registration_open' => app(\App\Services\Association\MeatRegistrationAvailability::class)->status() === 'open'] : [],
             'fields' => $fields, 'actions' => $actions,
             'can_create' => $this->access->allows($grant, $module, 'create'), 'can_edit' => $this->access->allows($grant, $module, 'update'),
             'can_import' => $this->access->allows($grant, $module, 'import'), 'can_export' => $this->access->allows($grant, $module, 'export'),
             'action_forms' => collect($actions)
                 ->mapWithKeys(fn ($action) => [$action => app(\App\Services\Association\AssociationActionForms::class)->fields($module, $action)])->all()];
+    }
+
+    public function meatAvailability(Request $request, \App\Services\Association\AssociationOperations $operations)
+    {
+        $grant = $this->access->require($request->user(), 'meat', 'update');
+        $data = $request->validate(['open' => 'required|boolean', 'operation_id' => 'required|uuid']);
+        return response()->json(['data' => $operations->run($request->user(), 'meat.registration_availability', $data, function () use ($grant, $request, $data, $operations): array {
+            ['before' => $before, 'status' => $status] = app(\App\Services\Association\MeatRegistrationAvailability::class)->change((bool) $data['open']);
+            $operations->audit($request->user(), $grant, 'meat', null, 'registration_availability', ['status' => $before], ['status' => $status]);
+            return ['registration_open' => $status === 'open'];
+        })]);
     }
 
     public function save(Request $request, string $module, ?int $id = null)

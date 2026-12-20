@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('association')->group(function (): void {
     Route::get('manifest', [AssociationAdminController::class, 'manifest']);
+    Route::put('meat/availability', [AssociationAdminController::class, 'meatAvailability']);
     Route::post('imports/{module}/preview', [\App\Http\Controllers\Api\AssociationExchangeController::class, 'preview']);
     Route::post('imports/{module}/apply', [\App\Http\Controllers\Api\AssociationExchangeController::class, 'apply']);
     Route::get('exports/{module}', [\App\Http\Controllers\Api\AssociationExchangeController::class, 'export']);

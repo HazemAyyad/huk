@@ -243,7 +243,7 @@ tr:hover {
 <form method="POST" action="{{ route('toggle.meat.check') }}" style="margin-bottom:15px;">
     @csrf
     @php
-        $status = Cache::get('meat_check_status', 'open');
+        $status = app(\App\Services\Association\MeatRegistrationAvailability::class)->status();
     @endphp
     @if($status === 'open')
         <button type="submit" class="btn-toggle" style="background:#dc3545;">

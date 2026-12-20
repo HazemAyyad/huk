@@ -6,7 +6,7 @@ use App\Models\TelegramUser;
 use App\Models\FamilyMember;
 use App\Models\MeatRegistration;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use App\Services\Association\MeatRegistrationAvailability;
 use App\Exports\MeatRegistrationsExport;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -26,7 +26,7 @@ class MeatController extends Controller
     public function check(Request $request)
     {
         // 🔴 أهم إضافة (منع الفحص إذا مغلق)
-        if (Cache::get('meat_check_status', 'open') === 'closed') {
+        if (app(MeatRegistrationAvailability::class)->status() === 'closed') {
             return back()->with('error', 'الفحص مغلق حالياً بسبب الضغط');
         }
 
@@ -85,7 +85,7 @@ class MeatController extends Controller
     public function register()
     {
         // 🔴 حماية إضافية (حتى لو دخل مباشر)
-        if (Cache::get('meat_check_status', 'open') === 'closed') {
+        if (app(MeatRegistrationAvailability::class)->status() === 'closed') {
             return redirect('/Eid-al-Adha-Mubarak')
                 ->with('error', 'الفحص مغلق حالياً');
         }
@@ -115,7 +115,7 @@ class MeatController extends Controller
     public function submit(Request $request)
     {
         // 🔴 حماية إضافية
-        if (Cache::get('meat_check_status', 'open') === 'closed') {
+        if (app(MeatRegistrationAvailability::class)->status() === 'closed') {
             return redirect('/Eid-al-Adha-Mubarak')
                 ->with('error', 'تم إغلاق التسجيل حالياً');
         }
@@ -303,11 +303,7 @@ public function adminIndex(Request $request)
     // =========================
     public function toggleMeatCheck()
     {
-        $status = Cache::get('meat_check_status', 'open');
-
-        $newStatus = $status === 'open' ? 'closed' : 'open';
-
-        Cache::put('meat_check_status', $newStatus);
+        $newStatus = app(MeatRegistrationAvailability::class)->change()['status'];
 
         return back()->with('success', 'تم تغيير الحالة إلى: ' . ($newStatus === 'open' ? 'تشغيل' : 'إغلاق'));
     }
