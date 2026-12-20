@@ -61,4 +61,20 @@ final class AssociationLegacyFormsTest extends AssociationTestCase
             File::deleteDirectory($temporary);
         }
     }
+
+    public function test_scoped_session_authenticates_the_existing_protected_humanitarian_form(): void
+    {
+        $account = $this->account();
+        \Illuminate\Support\Facades\Schema::create('guardians', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id(); $table->unsignedBigInteger('user_id');
+        });
+        // Exercise the exact allowed form path and normal web authentication priority.
+        \Illuminate\Support\Facades\Route::middleware(['web', 'auth'])->get('/users/humanitarian-cases/orphans/create', fn () => response()->json(['user_id' => auth()->id()]));
+        $this->withToken($this->personal($account));
+        $ticket = $this->postJson('/api/v2/association/legacy-forms/orphans/open')->assertOk()->json('data.ticket');
+        $this->get('/association-app/forms/orphans/open', ['X-Haq-Form-Ticket' => $ticket])->assertRedirect('/users/humanitarian-cases/orphans/create');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->get('/users/humanitarian-cases/orphans/create')->assertOk()->assertJsonPath('user_id', $account->user_id);
+    }
 }
