@@ -44,6 +44,8 @@ final class AssociationNotificationsTest extends AssociationTestCase
         $this->assertSame(1, DB::table('association_notification_recipients')->count());
         $this->assertSame($recipient->id, DB::table('association_notification_recipients')->value('account_id'));
         $this->withToken($this->personal($recipient))->getJson('/api/v2/association/inbox')->assertOk()->assertJsonCount(1, 'data.items');
+        $this->getJson('/api/v2/association/inbox?read_status=unread')->assertOk()->assertJsonCount(1, 'data.items');
+        $this->getJson('/api/v2/association/inbox?read_status=read')->assertOk()->assertJsonCount(0, 'data.items');
     }
 
     public function test_each_flagged_recipient_requires_explicit_acknowledgement_and_stale_audiences_are_rejected(): void
@@ -82,6 +84,8 @@ final class AssociationNotificationsTest extends AssociationTestCase
         $input = ['operation_id' => (string) Str::uuid(), 'action' => 'confirmed'];
         $this->withToken($this->personal($other))->postJson('/api/v2/association/inbox/'.$draft['id'].'/acknowledge', $input)->assertNotFound();
         $this->withToken($this->personal($recipient))->postJson('/api/v2/association/inbox/'.$draft['id'].'/acknowledge', $input)->assertOk();
+        $this->getJson('/api/v2/association/inbox?read_status=read')->assertOk()->assertJsonCount(1, 'data.items');
+        $this->getJson('/api/v2/association/inbox?read_status=unread')->assertOk()->assertJsonCount(0, 'data.items');
         $this->assertNull(DB::table('association_notification_recipients')->value('sent_at'));
         $this->assertNotNull(DB::table('association_notification_recipients')->value('delivered_at'));
         $this->assertSame('cancelled', DB::table('association_push_attempts')->value('status'));

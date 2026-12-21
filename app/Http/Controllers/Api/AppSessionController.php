@@ -7,6 +7,7 @@ use App\Models\AppAccount;
 use App\Models\ReligiousAccount;
 use App\Models\User;
 use App\Services\Association\AssociationPortal;
+use App\Services\Association\AssociationAppleIdentity;
 use App\Services\Religious\AppAdminAccess;
 use App\Services\Religious\AppSessionProof;
 use App\Services\Religious\GoogleIdentity;
@@ -76,6 +77,101 @@ final class AppSessionController extends Controller
         return $this->issue($account, $access, 'religious', false, $request->input('device'));
     }
 
+    public function appleCapabilities(AssociationAppleIdentity $identity)
+    {
+        return response()->json(['data' => ['enabled' => $identity->enabled()]])->header('Cache-Control', 'no-store');
+    }
+
+    public function appleChallenge(AssociationAppleIdentity $identity)
+    {
+        return response()->json(['data' => ['nonce' => $identity->challenge(null)]])->header('Cache-Control', 'no-store');
+    }
+
+    public function appleLinkChallenge(Request $request, AssociationAppleIdentity $identity)
+    {
+        $account = $request->user();
+        $this->appleOwner($account, $request);
+
+        return response()->json(['data' => ['nonce' => $identity->challenge($account->id)]])->header('Cache-Control', 'no-store');
+    }
+
+    public function appleStatus(Request $request, AssociationAppleIdentity $identity)
+    {
+        $account = $request->user();
+        abort_unless($this->hasBeneficiaryAccess($account, User::find($account->user_id)), 403);
+
+        return response()->json(['data' => ['enabled' => $identity->enabled(), 'linked' => $account->apple_subject !== null]])->header('Cache-Control', 'no-store');
+    }
+
+    public function appleLogin(Request $request, AppAdminAccess $access, AssociationAppleIdentity $identity)
+    {
+        abort_unless($identity->enabled(), 503, 'apple_unavailable');
+        $data = $request->validate(['code' => 'required|string|max:4096', 'nonce' => 'required|string|size:64']);
+        $subject = $identity->credential($data['code'], $data['nonce'], null)['subject'];
+        $account = AppAccount::where('apple_subject', $subject)->first();
+        $owner = $account ? User::find($account->user_id) : null;
+        abort_unless($account && $account->active && ! $owner?->getAttribute('must_change_password')
+            && $this->hasBeneficiaryAccess($account, $owner), 403, 'apple_account_not_linked');
+
+        return $this->issue($account, $access, 'association', true, $request->input('device'), $subject);
+    }
+
+    public function appleLink(Request $request, AssociationAppleIdentity $identity)
+    {
+        $account = $request->user();
+        abort_unless($identity->enabled(), 503, 'apple_unavailable');
+        $this->appleOwner($account, $request);
+        $data = $request->validate(['code' => 'required|string|max:4096', 'nonce' => 'required|string|size:64']);
+        $tokens = $identity->credential($data['code'], $data['nonce'], $account->id);
+        $subject = $tokens['subject'];
+        try {
+            DB::transaction(function () use ($account, $subject, $tokens): void {
+                $current = AppAccount::lockForUpdate()->findOrFail($account->id);
+                abort_if($current->apple_subject !== null && $current->apple_subject !== $subject, 409, 'apple_already_linked');
+                $current->apple_subject = $subject;
+                $current->apple_refresh_token = $tokens['refresh_token'];
+                $current->save();
+            });
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            abort(409, 'apple_link_conflict');
+        }
+
+        return response()->json(['data' => ['linked' => true]]);
+    }
+
+    public function appleUnlink(Request $request, AssociationAppleIdentity $identity)
+    {
+        abort_unless($identity->enabled(), 503, 'apple_unavailable');
+        $account = $request->user();
+        $this->appleOwner($account, $request);
+        DB::transaction(function () use ($account, $identity): void {
+            $current = AppAccount::lockForUpdate()->findOrFail($account->id);
+            if ($current->apple_refresh_token !== null) {
+                $identity->revoke($current->apple_refresh_token);
+            }
+            $current->apple_subject = null;
+            $current->apple_refresh_token = null;
+            $current->save();
+            $current->tokens()->where('name', 'app-session-apple')
+                ->where('id', '!=', $account->currentAccessToken()->id)->delete();
+            $current->tokens()->where('name', 'app-session-apple')
+                ->whereKey($account->currentAccessToken()->id)->update(['name' => 'app-session']);
+        });
+
+        return response()->json(['data' => ['linked' => false]]);
+    }
+
+    private function appleOwner(AppAccount $account, Request $request): void
+    {
+        $data = $request->validate(['password' => 'required|string|max:128']);
+        $owner = User::find($account->user_id);
+        abort_unless($this->hasBeneficiaryAccess($account, $owner) && in_array('association', $account->areas(), true), 403);
+        if ($owner->getAttribute('must_change_password') || $owner->getAttribute('password_enabled') === false
+            || ! Hash::check($data['password'], $owner->password)) {
+            throw ValidationException::withMessages(['password' => 'reauthentication_required']);
+        }
+    }
+
     private function profile(AppAccount $account, AppAdminAccess $access): array
     {
         $areas = $account->areas();
@@ -105,16 +201,20 @@ final class AppSessionController extends Controller
         }
     }
 
-    private function issue(AppAccount $account, AppAdminAccess $access, string $provider, bool $religiousSession = true, mixed $device = null)
+    private function issue(AppAccount $account, AppAdminAccess $access, string $provider, bool $religiousSession = true, mixed $device = null, ?string $appleSubject = null)
     {
-        $issued = DB::transaction(function () use ($account, $provider, $device) {
+        $issued = DB::transaction(function () use ($account, $provider, $device, $appleSubject) {
+            if ($appleSubject !== null) {
+                $account = AppAccount::lockForUpdate()->findOrFail($account->id);
+                abort_unless($account->active && $account->apple_subject === $appleSubject, 403, 'apple_account_not_linked');
+            }
             $devices = app(\App\Services\Association\AssociationDevices::class);
             $ready = \Illuminate\Support\Facades\Schema::hasTable('association_devices');
             abort_if($ready && DB::table('association_account_policies')->where('account_id', $account->id)->where('app_enabled', false)->exists(), 403, 'application_access_disabled');
             if ($ready && config('association.enforce_devices') && $devices->limit($account) !== null && ! is_array($device)) {
                 throw ValidationException::withMessages(['device' => 'يلزم تحديث التطبيق وربط هذا الجهاز قبل تسجيل الدخول.']);
             }
-            $issued = $account->createToken('app-session', app(AppSessionProof::class)->abilities($account, $provider), now()->addDays(30));
+            $issued = $account->createToken($appleSubject === null ? 'app-session' : 'app-session-apple', app(AppSessionProof::class)->abilities($account, $provider), now()->addDays(30));
             if ($ready && is_array($device)) { $devices->register($account, $issued->accessToken, $device); }
 
             return $issued;

@@ -83,7 +83,7 @@ final class AssociationConversations
         $data['can_send'] = $this->canSend($account, $thread);
         $data['voice_enabled'] = AssociationVoiceCalls::enabledFor($account->id) && $data['can_send']
             && in_array($thread->kind, ['direct', 'group'], true)
-            && ((int) $thread->owner_account_id === $account->id || $this->access->can($account, 'calls', 'start'));
+            && $this->access->can($account, 'calls', 'start');
         if (AssociationVoiceCalls::enabledFor($account->id)) {
             $data['voice_call'] = DB::table('association_calls as c')
                 ->join('association_call_participants as p', 'p.call_id', '=', 'c.id')

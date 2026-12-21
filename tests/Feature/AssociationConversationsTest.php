@@ -37,26 +37,30 @@ final class AssociationConversationsTest extends AssociationTestCase
         $input = ['operation_id' => (string) Str::uuid()];
         $this->postJson($start, $input)->assertNotFound();
         config(['association.voice.enabled' => true]);
-        $call = $this->postJson($start, $input)->assertOk()->assertJsonPath('data.status', 'ringing')->json('data.id');
-        $this->postJson($start, $input)->assertOk()->assertJsonPath('data.id', $call);
+        $this->postJson($start, $input)->assertForbidden();
+        $staffToken = $this->token($staff);
+        $staffStart = '/api/v2/admin/association/threads/'.$thread.'/voice-calls';
+        $call = $this->withToken($staffToken)->postJson($staffStart, $input)->assertOk()->assertJsonPath('data.status', 'ringing')->json('data.id');
+        $this->postJson($staffStart, $input)->assertOk()->assertJsonPath('data.id', $call);
         $staffUrl = '/api/v2/admin/association/voice-calls/'.$call;
+        $ownerUrl = '/api/v2/association/voice-calls/'.$call;
         config(['association.voice.agora_app_id' => str_repeat('a', 32), 'association.voice.agora_certificate' => str_repeat('b', 32)]);
-        $this->postJson('/api/v2/association/voice-calls/'.$call.'/media')->assertConflict();
+        $this->postJson($staffUrl.'/media')->assertConflict();
         $this->withToken($this->token($other))->getJson($staffUrl)->assertNotFound();
-        $device = DB::table('association_devices')->insertGetId(['account_id' => $staff->id, 'device_hash' => str_repeat('c', 64), 'platform' => 'android', 'fcm_token' => 'encrypted', 'fcm_hash' => str_repeat('a', 64), 'native_voice' => true, 'created_at' => now(), 'updated_at' => now()]);
-        $invitation = \Illuminate\Support\Facades\Crypt::encryptString(json_encode(['call' => $call, 'account' => $staff->id, 'device' => $device, 'push' => str_repeat('a', 64), 'until' => now()->addMinute()->timestamp], JSON_THROW_ON_ERROR));
+        $device = DB::table('association_devices')->insertGetId(['account_id' => $owner->id, 'device_hash' => str_repeat('c', 64), 'platform' => 'android', 'fcm_token' => 'encrypted', 'fcm_hash' => str_repeat('a', 64), 'native_voice' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $invitation = \Illuminate\Support\Facades\Crypt::encryptString(json_encode(['call' => $call, 'account' => $owner->id, 'device' => $device, 'push' => str_repeat('a', 64), 'until' => now()->addMinute()->timestamp], JSON_THROW_ON_ERROR));
         $this->postJson('/api/v2/association/voice-invitations/'.$call, ['action' => 'ring', 'invitation' => 'invalid'])->assertForbidden();
         $this->postJson('/api/v2/association/voice-invitations/'.$call, ['action' => 'ring', 'invitation' => $invitation])
             ->assertOk()->assertJsonPath('data.ringing_confirmed', true);
-        $this->withToken($this->token($staff))->postJson($staffUrl, ['action' => 'ring'])
+        $this->withToken($ownerToken)->postJson($ownerUrl, ['action' => 'ring'])
             ->assertOk()->assertJsonPath('data.participant_status', 'ringing')->assertJsonPath('data.ringing_confirmed', true);
-        $this->withToken($ownerToken)->getJson('/api/v2/association/voice-calls/'.$call)
+        $this->withToken($staffToken)->getJson($staffUrl)
             ->assertOk()->assertJsonPath('data.ringing_confirmed', true);
-        $this->withToken($this->token($staff))->postJson($staffUrl, ['action' => 'accept'])
+        $this->withToken($ownerToken)->postJson($ownerUrl, ['action' => 'accept'])
             ->assertOk()->assertJsonPath('data.status', 'active')->assertJsonStructure(['data' => ['answered_at', 'duration_seconds']]);
-        $this->postJson($staffUrl.'/media')->assertOk()->assertJsonPath('data.uid', $staff->id)
+        $this->postJson($ownerUrl.'/media')->assertOk()->assertJsonPath('data.uid', $owner->id)
             ->assertJsonStructure(['data' => ['token', 'channel', 'expires_in']])->assertJsonMissingPath('data.certificate');
-        $this->withToken($ownerToken)->postJson('/api/v2/association/voice-calls/'.$call, ['action' => 'leave'])
+        $this->withToken($staffToken)->postJson($staffUrl, ['action' => 'leave'])
             ->assertOk()->assertJsonPath('data.status', 'ended');
     }
 

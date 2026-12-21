@@ -28,9 +28,15 @@ final class AssociationInbox
         return $data;
     }
 
-    public function index(AppAccount $account): array
+    public function index(AppAccount $account, ?string $status = null): array
     {
-        $page = $this->query($account)->select(self::FIELDS)->orderByDesc('notifications.id')->paginate(30);
+        $query = $this->query($account);
+        match ($status) {
+            'read' => $query->whereNotNull('recipients.opened_at'),
+            'unread' => $query->whereNull('recipients.opened_at'),
+            default => null,
+        };
+        $page = $query->select(self::FIELDS)->orderByDesc('notifications.id')->paginate(30);
 
         return ['items' => array_map(fn ($row) => $this->describe($row), $page->items()), 'page' => $page->currentPage(), 'has_more' => $page->hasMorePages(), 'total' => $page->total()];
     }

@@ -11,12 +11,13 @@ final class AppAccount extends Authenticatable
     use HasApiTokens;
 
     protected $guarded = ['id'];
+    protected $hidden = ['apple_subject', 'apple_refresh_token'];
 
     protected $attributes = ['active' => true, 'association_enabled' => false, 'religious_enabled' => false];
 
     protected function casts(): array
     {
-        return ['association_enabled' => 'boolean', 'religious_enabled' => 'boolean', 'active' => 'boolean'];
+        return ['association_enabled' => 'boolean', 'religious_enabled' => 'boolean', 'active' => 'boolean', 'apple_refresh_token' => 'encrypted'];
     }
 
     public function areas(): array

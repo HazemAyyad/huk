@@ -14,6 +14,9 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
     Route::post('association/voice-invitations/{call}', [\App\Http\Controllers\Api\AssociationVoiceCallsController::class, 'invitation'])->whereUuid('call');
     Route::post('mosques/nearby', NearbyMosquesController::class)->middleware('throttle:10,1,mosques');
     Route::post('account/login', [Session::class, 'login'])->middleware('throttle:10,1');
+    Route::get('account/apple/capabilities', [Session::class, 'appleCapabilities']);
+    Route::post('account/apple/challenge', [Session::class, 'appleChallenge'])->middleware('throttle:10,1,apple-challenge');
+    Route::post('account/apple/login', [Session::class, 'appleLogin'])->middleware('throttle:10,1,apple-login');
     Route::post('account/beneficiary-enrollment', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enroll'])->middleware('throttle:5,1,beneficiary-enrollment');
     Route::get('account/association-capabilities', [\App\Http\Controllers\Api\AssociationProfileController::class, 'accountCapabilities']);
     Route::post('account/beneficiary-enrollment/email-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enrollmentEmailCode'])->middleware('throttle:5,1,beneficiary-enrollment-email');
@@ -22,6 +25,10 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
     Route::post('account/exchange', [Session::class, 'exchange'])->middleware(['auth:sanctum', ReligiousAccountOnly::class]);
     Route::middleware(['auth:sanctum', AppAccountOnly::class])->group(function (): void {
         Route::get('account/session', [Session::class, 'current']);
+        Route::get('account/apple', [Session::class, 'appleStatus']);
+        Route::post('account/apple/link-challenge', [Session::class, 'appleLinkChallenge'])->middleware('throttle:5,1,apple-link-challenge');
+        Route::post('account/apple/link', [Session::class, 'appleLink'])->middleware('throttle:5,1,apple-link');
+        Route::delete('account/apple', [Session::class, 'appleUnlink'])->middleware('throttle:5,1,apple-unlink');
         Route::post('account/association-location', [Session::class, 'verifyAssociationLocation'])->middleware('throttle:10,1,association-location');
         Route::post('account/logout', [Session::class, 'logout']);
         Route::post('account/link', [Session::class, 'link'])->middleware('throttle:5,1');
