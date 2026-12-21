@@ -22,6 +22,9 @@ final class AssociationDevices
 
     public function register(AppAccount $account, PersonalAccessToken $token, array $input): array
     {
+        if (is_string($input['platform'] ?? null)) {
+            $input['platform'] = strtolower($input['platform']);
+        }
         $data = Validator::make($input, ['installation_id' => 'required|uuid', 'label' => 'nullable|string|max:150', 'platform' => 'required|in:android,ios,macos,windows,linux,web',
             'fcm_token' => 'sometimes|nullable|string|min:20|max:4096',
             'native_voice' => 'sometimes|boolean', 'voip_token' => 'sometimes|nullable|string|regex:/^[a-fA-F0-9]{64,256}$/'])->validate();

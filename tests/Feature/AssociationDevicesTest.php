@@ -58,6 +58,19 @@ final class AssociationDevicesTest extends AssociationTestCase
         $this->assertNull(DB::table('association_devices')->where('id', $row->id)->value('fcm_token'));
     }
 
+    public function test_legacy_ios_platform_casing_allows_login(): void
+    {
+        config(['association.enforce_devices' => true]);
+        $user = $this->owner('111111111');
+        $response = $this->postJson('/api/v2/account/login', [
+            'email' => $user->email,
+            'password' => 'owner-password',
+            'device' => ['installation_id' => (string) Str::uuid(), 'platform' => 'iOS', 'label' => 'Legacy iPhone'],
+        ])->assertOk()->json('data');
+        $this->assertSame('ios', DB::table('association_devices')->value('platform'));
+        $this->withToken($response['token'])->getJson('/api/v2/account/session')->assertOk();
+    }
+
     public function test_disabled_app_policy_denies_login_and_missing_device_cannot_bypass_a_limited_account(): void
     {
         config(['association.enforce_devices' => true]);
