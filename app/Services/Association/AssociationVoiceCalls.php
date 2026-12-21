@@ -21,7 +21,7 @@ final class AssociationVoiceCalls
         return $this->operations->run($account, "voice.$threadId.start", $input, function () use ($account, $threadId): array {
             $thread = DB::table('association_threads')->where('id', $threadId)->lockForUpdate()->first() ?? abort(404);
             abort_unless(in_array($thread->kind, ['direct', 'group'], true) && $this->conversations->canSend($account, $thread), 403);
-            $this->access->require($account, 'calls', 'start');
+            abort_unless($this->conversations->canStartVoice($account, $thread), 403, 'voice_start_not_allowed');
 
             $peers = AppAccount::where('active', true)->where('id', '!=', $account->id)
                 ->whereIn('id', DB::table('association_thread_members')->where('thread_id', $threadId)

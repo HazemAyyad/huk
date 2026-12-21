@@ -81,9 +81,8 @@ final class AssociationConversations
         $data['_label'] = $thread->subject;
         $data['_revision'] = $this->operations->revision($thread);
         $data['can_send'] = $this->canSend($account, $thread);
-        $data['voice_enabled'] = AssociationVoiceCalls::enabledFor($account->id) && $data['can_send']
-            && in_array($thread->kind, ['direct', 'group'], true)
-            && $this->access->can($account, 'calls', 'start');
+        $data['voice_enabled'] = AssociationVoiceCalls::enabledFor($account->id)
+            && $this->canStartVoice($account, $thread);
         if (AssociationVoiceCalls::enabledFor($account->id)) {
             $data['voice_call'] = DB::table('association_calls as c')
                 ->join('association_call_participants as p', 'p.call_id', '=', 'c.id')
@@ -145,10 +144,38 @@ final class AssociationConversations
         DB::table('association_thread_members')->updateOrInsert(['thread_id' => $thread, 'account_id' => $account], ['role' => $role, 'active' => true, 'typing_until' => null, 'updated_at' => now()]);
     }
 
+    public function canStartVoice(AppAccount $account, object $thread): bool
+    {
+        if (! in_array($thread->kind, ['direct', 'group'], true) || ! $this->canSend($account, $thread)) {
+            return false;
+        }
+        if ((int) $thread->owner_account_id !== $account->id) {
+            return $this->access->can($account, 'calls', 'start');
+        }
+        return $thread->kind === 'direct' && DB::table('association_chat_grants')
+            ->where('beneficiary_account_id', $account->id)->where('active', true)
+            ->where('allow_voice_start', true)
+            ->whereIn('staff_account_id', DB::table('association_thread_members')
+                ->where('thread_id', $thread->id)->where('active', true)->where('account_id', '!=', $account->id)->select('account_id'))
+            ->exists();
+    }
+
+    public function grantStatus(AppAccount $account, array $input): array
+    {
+        $grant = $this->access->require($account, 'chat', 'grant');
+        $data = Validator::make($input, ['beneficiary_account_id' => 'required|integer|min:1', 'staff_account_id' => 'required|integer|min:1'])->validate();
+        $owner = AppAccount::whereKey($data['beneficiary_account_id'])->where('active', true)->firstOrFail();
+        $this->access->beneficiary($grant, $this->portal->person($owner)->id);
+        $staff = AppAccount::whereKey($data['staff_account_id'])->where('active', true)->firstOrFail();
+        $this->access->require($staff, 'chat');
+        $row = DB::table('association_chat_grants')->where($data)->first();
+        return ['active' => (bool) ($row->active ?? false), 'allow_voice_start' => (bool) ($row->allow_voice_start ?? false)];
+    }
+
     public function grant(AppAccount $account, array $input): array
     {
         $grant = $this->access->require($account, 'chat', 'grant');
-        $data = Validator::make($input, ['beneficiary_account_id' => 'required|integer|min:1', 'staff_account_id' => 'required|integer|min:1', 'active' => 'required|boolean', 'reason' => 'required|string|min:3|max:2000'])->validate();
+        $data = Validator::make($input, ['beneficiary_account_id' => 'required|integer|min:1', 'staff_account_id' => 'required|integer|min:1', 'active' => 'required|boolean', 'allow_voice_start' => 'sometimes|boolean', 'reason' => 'required|string|min:3|max:2000'])->validate();
         $owner = AppAccount::whereKey($data['beneficiary_account_id'])->where('active', true)->firstOrFail();
         $person = $this->portal->person($owner);
         $this->access->beneficiary($grant, $person->id);
@@ -157,8 +184,11 @@ final class AssociationConversations
         abort_if($owner->id === $staff->id, 422);
 
         return $this->operations->run($account, 'chat.grant', $input, function () use ($account, $grant, $data): array {
-            DB::table('association_chat_grants')->updateOrInsert(['beneficiary_account_id' => $data['beneficiary_account_id'], 'staff_account_id' => $data['staff_account_id']],
-                ['active' => $data['active'], 'granted_by' => $grant->staff_id, 'updated_at' => now()]);
+            $values = ['active' => $data['active'], 'granted_by' => $grant->staff_id, 'updated_at' => now()];
+            if (! $data['active'] || array_key_exists('allow_voice_start', $data)) {
+                $values['allow_voice_start'] = $data['active'] && ($data['allow_voice_start'] ?? false);
+            }
+            DB::table('association_chat_grants')->updateOrInsert(['beneficiary_account_id' => $data['beneficiary_account_id'], 'staff_account_id' => $data['staff_account_id']], $values);
             $this->operations->audit($account, $grant, 'chat', $data['beneficiary_account_id'], 'grant', null, $data, $data['reason']);
 
             return ['updated' => true];

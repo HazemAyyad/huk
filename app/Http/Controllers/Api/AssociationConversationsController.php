@@ -44,6 +44,7 @@ final class AssociationConversationsController extends Controller
     public function presence(Request $request, int $thread) { return response()->json(['data' => $this->conversations->presence($request->user(), $thread, $request->all())]); }
     public function action(Request $request, int $thread) { return response()->json(['data' => $this->conversations->action($request->user(), $thread, $request->all())]); }
     public function grant(Request $request) { return response()->json(['data' => $this->conversations->grant($request->user(), $request->all())]); }
+    public function grantStatus(Request $request) { return response()->json(['data' => $this->conversations->grantStatus($request->user(), $request->all())])->header('Cache-Control', 'no-store'); }
     public function supportCategories(Request $request, \App\Services\Association\AssociationSupportCategories $categories) { return response()->json(['data' => $categories->portal($request->user())]); }
     public function peers(Request $request, AssociationAccess $access)
     {

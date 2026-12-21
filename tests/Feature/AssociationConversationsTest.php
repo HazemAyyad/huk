@@ -139,6 +139,30 @@ final class AssociationConversationsTest extends AssociationTestCase
         $this->withToken($this->token($admin))->postJson('/api/v2/admin/association/chat/grants', ['operation_id' => (string) Str::uuid(), 'beneficiary_account_id' => $owner->id,
             'staff_account_id' => $staff->id, 'active' => true, 'reason' => 'تواصل مع الموظف المختص'])->assertOk();
     }
+
+    public function test_beneficiary_can_start_voice_only_when_staff_grants_that_permission(): void
+    {
+        (require database_path('migrations/2026_12_20_050000_add_association_call_participants.php'))->up();
+        config(['association.voice.enabled' => true]);
+        $owner = $this->owner($this->category());
+        [$staff] = $this->actor();
+        $this->grantChat($staff, $owner, $staff);
+        $ownerToken = $this->personal($owner);
+        $thread = $this->withToken($ownerToken)->postJson('/api/v2/association/chat/start',
+            ['operation_id' => (string) Str::uuid(), 'staff_account_id' => $staff->id])->assertOk()->json('data.record.id');
+        $path = '/api/v2/association/threads/'.$thread;
+        $start = $path.'/voice-calls';
+        $operation = fn () => ['operation_id' => (string) Str::uuid()];
+        $this->postJson($start, $operation())->assertForbidden();
+        $adminToken = $this->token($staff);
+        $grant = ['beneficiary_account_id' => $owner->id, 'staff_account_id' => $staff->id, 'active' => true, 'reason' => 'Voice permission'];
+        $this->withToken($adminToken)->postJson('/api/v2/admin/association/chat/grants', [...$grant, ...$operation(), 'allow_voice_start' => true])->assertOk();
+        $this->getJson('/api/v2/admin/association/chat/grants?beneficiary_account_id='.$owner->id.'&staff_account_id='.$staff->id)->assertOk()->assertJsonPath('data.allow_voice_start', true);
+        $call = $this->withToken($ownerToken)->postJson($start, $operation())->assertOk()->json('data.id');
+        $this->postJson('/api/v2/association/voice-calls/'.$call, ['action' => 'leave'])->assertOk();
+        $this->withToken($adminToken)->postJson('/api/v2/admin/association/chat/grants', [...$grant, ...$operation(), 'allow_voice_start' => false])->assertOk();
+        $this->withToken($ownerToken)->postJson($start, $operation())->assertForbidden();
+    }
     private function send(string $prefix, int $thread, string $body = 'Hello', ?array $input = null)
     {
         return $this->postJson($prefix.'/threads/'.$thread.'/messages', $input ?? ['operation_id' => (string) Str::uuid(), 'client_id' => (string) Str::uuid(), 'body' => $body]);
