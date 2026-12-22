@@ -151,4 +151,24 @@ final class AssociationProfileTest extends AssociationTestCase
         $this->assertSame('PK', $geography->country(33.6844, 73.0479, ['PK']));
         $this->assertSame('TR', $geography->country(39.9334, 32.8597, ['TR']));
     }
+
+    public function test_public_beneficiary_eligibility_gates_enrollment_and_recovery(): void
+    {
+        config(['association.beneficiary_allowed_countries' => ['EG']]);
+        $endpoint = '/api/v2/account/association-eligibility';
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('data.eligible', false);
+        $location = ['latitude' => 30.0444, 'longitude' => 31.2357, 'captured_at' => now()->toIso8601String()];
+        $this->postJson($endpoint, [...$location, 'latitude' => 48.8566, 'longitude' => 2.3522])->assertOk()->assertJsonPath('data.eligible', false);
+        $ticket = $this->postJson($endpoint, $location)->assertOk()->assertJsonPath('data.eligible', true)->json('data.ticket');
+        $this->assertNotEmpty($ticket);
+        foreach (['beneficiary-enrollment', 'beneficiary-enrollment/email-code', 'beneficiary-recovery', 'beneficiary-reset'] as $action) {
+            $this->postJson('/api/v2/account/'.$action)->assertForbidden();
+            $this->postJson('/api/v2/account/'.$action, ['location_ticket' => 'invalid'])->assertForbidden();
+        }
+        $this->postJson('/api/v2/account/beneficiary-enrollment', ['location_ticket' => $ticket])->assertUnprocessable();
+        config(['association.beneficiary_allowed_countries' => ['PS']]);
+        $this->postJson('/api/v2/account/beneficiary-enrollment', ['location_ticket' => $ticket])->assertForbidden();
+        config(['association.beneficiary_allowed_countries' => []]);
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('data.eligible', true)->assertJsonPath('data.location_required', false);
+    }
 }

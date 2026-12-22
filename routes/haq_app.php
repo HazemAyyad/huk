@@ -19,6 +19,7 @@ Route::prefix('v2')->middleware('throttle:60,1')->group(function (): void {
     Route::post('account/apple/login', [Session::class, 'appleLogin'])->middleware('throttle:10,1,apple-login');
     Route::post('account/beneficiary-enrollment', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enroll'])->middleware('throttle:5,1,beneficiary-enrollment');
     Route::get('account/association-capabilities', [\App\Http\Controllers\Api\AssociationProfileController::class, 'accountCapabilities']);
+    Route::post('account/association-eligibility', [\App\Http\Controllers\Api\AssociationProfileController::class, 'eligibility'])->middleware('throttle:20,1,association-eligibility');
     Route::post('account/beneficiary-enrollment/email-code', [\App\Http\Controllers\Api\AssociationProfileController::class, 'enrollmentEmailCode'])->middleware('throttle:5,1,beneficiary-enrollment-email');
     Route::post('account/beneficiary-recovery', [\App\Http\Controllers\Api\AssociationProfileController::class, 'recoveryRequest'])->middleware('throttle:5,1,beneficiary-recovery');
     Route::post('account/beneficiary-reset', [\App\Http\Controllers\Api\AssociationProfileController::class, 'resetPassword'])->middleware('throttle:5,1,beneficiary-reset');

@@ -180,10 +180,11 @@ final class AppSessionController extends Controller
             ->where('user_id', $account->user_id)->where('user_type', (new User)->getMorphClass())->pluck('name')->all() : [];
 
         $geography = app(\App\Services\Association\AssociationGeography::class);
-        $locationRequired = $geography->required($account) && ! $geography->authorized($account, $account->currentAccessToken());
+        $locationRestricted = $geography->required($account);
+        $locationRequired = $locationRestricted && ! $geography->authorized($account, $account->currentAccessToken());
         return ['id' => $account->id, 'name' => $owner?->name, 'areas' => $areas, 'religious_account_id' => $account->religious_account_id,
             'account_type' => count($areas) === 2 ? 'association_and_religious' : ($areas[0] ?? 'none'),
-            'beneficiary_access' => $this->hasBeneficiaryAccess($account, $owner) && ! $locationRequired, 'beneficiary_location_required' => $locationRequired,
+            'beneficiary_access' => $this->hasBeneficiaryAccess($account, $owner) && ! $locationRequired, 'beneficiary_location_required' => $locationRequired, 'beneficiary_location_restricted' => $locationRestricted,
             'roles' => $roles, ...$access->session($account)];
     }
 

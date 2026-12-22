@@ -5,6 +5,7 @@ namespace App\Services\Association;
 use App\Models\AppAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -79,13 +80,44 @@ final class AssociationGeography
         return null;
     }
 
-    public function verify(AppAccount $account, PersonalAccessToken $token, array $input): array
+    public function eligibility(array $input): array
     {
-        if (! $this->required($account)) { return ['authorized' => true]; }
+        if (! config('association.enabled') || ! config('haq_app.enabled')) { return ['location_required' => false, 'eligible' => false]; }
+        $allowed = $this->allowed();
+        if (! $allowed) { return ['location_required' => false, 'eligible' => true]; }
+        if (! isset($input['latitude'], $input['longitude'], $input['captured_at'])) {
+            return ['location_required' => true, 'eligible' => false];
+        }
+        $country = $this->countryForLocation($input, $allowed);
+        return ['location_required' => true, 'eligible' => $country !== null,
+            'ticket' => $country ? Crypt::encryptString(json_encode(['country' => $country, 'until' => now()->addMinutes(30)->timestamp, 'purpose' => 'association-enrollment'], JSON_THROW_ON_ERROR)) : null];
+    }
+
+    public function requireEligibility(?string $ticket): void
+    {
+        $allowed = $this->allowed();
+        if (! $allowed) { return; }
+        try {
+            $proof = $ticket ? json_decode(Crypt::decryptString($ticket), true, 512, JSON_THROW_ON_ERROR) : null;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) {
+            $proof = null;
+        }
+        abort_unless(is_array($proof) && ($proof['purpose'] ?? null) === 'association-enrollment'
+            && ($proof['until'] ?? 0) > now()->timestamp && in_array($proof['country'] ?? null, $allowed, true), 403, 'association_country_not_allowed');
+    }
+
+    private function countryForLocation(array $input, array $allowed): ?string
+    {
         $data = Validator::make($input, ['latitude' => 'required|numeric|between:-90,90', 'longitude' => 'required|numeric|between:-180,180', 'captured_at' => 'required|date'])->validate();
         $captured = \Carbon\CarbonImmutable::parse($data['captured_at']);
         abort_if(abs($captured->timestamp - now()->timestamp) > 300, 422, 'association_location_stale');
-        $country = $this->country((float) $data['latitude'], (float) $data['longitude'], $this->allowed());
+        return $this->country((float) $data['latitude'], (float) $data['longitude'], $allowed);
+    }
+
+    public function verify(AppAccount $account, PersonalAccessToken $token, array $input): array
+    {
+        if (! $this->required($account)) { return ['authorized' => true]; }
+        $country = $this->countryForLocation($input, $this->allowed());
         $abilities = array_values(array_filter($token->abilities, fn ($ability) => ! str_starts_with($ability, 'association-country:')));
         if ($country) { $abilities[] = 'association-country:'.$country.':'.now()->addHours(12)->timestamp; }
         $token->forceFill(['abilities' => $abilities])->save();
