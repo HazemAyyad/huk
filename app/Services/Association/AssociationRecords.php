@@ -192,23 +192,7 @@ final class AssociationRecords
             };
         }
         if ($module === 'message-log' && ! empty($filter['event_status'])) {
-            $status = $filter['event_status'];
-            if ($status === 'received') {
-                $query->where('message_type', 'received')->whereIn('delivery_status', ['sent', 'manual']);
-            } elseif (in_array($status, ['attended', 'excused'], true)) {
-                $query->whereNotNull($status.'_at');
-            } else {
-                $query->where('message_type', 'invitation')->whereIn('delivery_status', ['sent', 'manual'])->whereNull('excused_at');
-                if (in_array($status, ['not_attended', 'not_received'], true)) {
-                    $query->whereNotExists(function ($sub) use ($status, $table): void {
-                        $sub->selectRaw('1')->from('message_logs as confirmation')
-                            ->whereColumn('confirmation.event_id', $table.'.event_id')->whereColumn('confirmation.telegram_user_id', $table.'.telegram_user_id')
-                            ->whereNull('confirmation.deleted_at');
-                        if ($status === 'not_attended') { $sub->whereNotNull('confirmation.attended_at'); }
-                        else { $sub->where('confirmation.message_type', 'received')->whereIn('confirmation.delivery_status', ['sent', 'manual']); }
-                    });
-                }
-            }
+            app(AssociationEventReport::class)->filter($query, $filter['event_status']);
         }
         if ($module === 'embassy' && isset($filter['attended'])) {
             $query->where($table.'.attended', (bool) $filter['attended']);

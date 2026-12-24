@@ -27,7 +27,7 @@ final class AssociationExchangeController extends Controller
         $rules += array_fill_keys(array_keys(AssociationRecordRules::LOOKUPS), 'nullable|integer|min:1');
         $rules['form_id'] = 'nullable|integer|min:1';
         if ($module === 'beneficiaries') { $rules += AssociationRecords::BENEFICIARY_FILTER_RULES + ['identity_upload' => 'nullable|uuid']; }
-        if ($module === 'message-log') { $rules['event_status'] = 'nullable|in:received,invitation,attended,excused,not_attended,not_received'; }
+        if ($module === 'message-log') { $rules['event_status'] = 'nullable|in:'.implode(',', array_keys(\App\Services\Association\AssociationEventReport::STATUSES)); }
         if ($module === 'embassy') { $rules['attended'] = 'nullable|boolean'; }
         if (in_array($module, ['ramadan-beneficiaries', 'ramadan-distributions'], true)) { $rules['distribution_date'] = 'nullable|date_format:Y-m-d'; }
         if ($module === 'ramadan-beneficiaries') { $rules['distribution_status'] = 'nullable|in:received,not_received'; }

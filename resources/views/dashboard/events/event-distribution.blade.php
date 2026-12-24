@@ -478,31 +478,9 @@
 
                         <select name="message_type" class="form-select form-select-custom">
 
-                        <option value="received"
-                        {{ request('message_type') == 'received' ? 'selected' : '' }}>
-                        تم الاستلام
-                        </option>
-
-                        <option value="invitation"
-                        {{ request('message_type') == 'invitation' ? 'selected' : '' }}>
-                        دعوة حضور
-                        </option>
-                        <option value="attended"
-                        {{ request('message_type') == 'attended' ? 'selected' : '' }}>
-                        تم الحضور
-                        </option>
-                        <option value="excused"
-                        {{ request('message_type') == 'excused' ? 'selected' : '' }}>
-                        معتذر
-                        </option>
-                        <option value="not_received"
-                        {{ request('message_type') == 'not_received' ? 'selected' : '' }}>
-                        لم يتم التسليم
-                        </option>
-                        <option value="not_attended"
-                        {{ request('message_type') == 'not_attended' ? 'selected' : '' }}>
-                        لم يحضر
-                        </option>
+                        @foreach(\App\Services\Association\AssociationEventReport::STATUSES as $status => $label)
+                            <option value="{{ $status }}" @selected(request('message_type', 'received') === $status)>{{ $label }}</option>
+                        @endforeach
 
                         </select>
                     </div>
@@ -613,7 +591,7 @@
                                 <thead>
                                     <!-- صف البحث -->
                                     <tr>
-                                        <th colspan="11">
+                                        <th colspan="16">
                                             <input type="text" id="searchInput" class="form-control"
                                                 placeholder="🔍 ابحث في الجدول..."
                                                 onkeyup="searchTable()">
@@ -632,6 +610,11 @@
                                         <th>عدد مرات الاستفادة</th>
                                         <th>المرسل</th>
                                         <th>طريقة الإرسال</th>
+                                        <th>قراءة الدعوة</th>
+                                        <th>تأكيد استلام الدعوة</th>
+                                        <th>الرد على الدعوة</th>
+                                        <th>سحب الدعوة</th>
+                                        <th>الحضور الفعلي</th>
                                         <th>الإجراء</th>
                                     </tr>
                                 </thead>
@@ -683,8 +666,20 @@
                                                     </span>
                                                 @endif
                                             </td>
+                                            <td>{{ $log->opened_at ?? '-' }}</td>
+                                            <td>{{ $log->receipt_confirmed_at ?? '-' }}</td>
                                             <td>
-                                                @if(request('message_type') === 'invitation')
+                                                @if($log->message_type === 'invitation')
+                                                    {{ $log->excused_at || $log->response === 'declined' ? 'معتذر' : ($log->response === 'will_attend' ? 'سأحضر' : 'لم يسجل رد') }}
+                                                    <br><small>{{ $log->responded_at ?? $log->excused_at ?? '' }}</small>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
+                                            <td>{{ $log->withdrawn_at ?? '-' }}</td>
+                                            <td>{{ $log->attended_at ?? '-' }}</td>
+                                            <td>
+                                                @if(request('message_type') === 'invitation' && !$log->attended_at)
                                                     {{-- عرض زر الاعتذار إذا كنا في صفحة الدعوات --}}
                                                     <form method="POST" action="{{ route('attendance.excuse', $log->id) }}" style="display:inline;" 
                                                         onsubmit="return confirmExcuse(event, '{{ optional($log->user)->full_name }}')">
@@ -701,13 +696,15 @@
                                                         بواسطة: 
                                                         @if($log->excusedBy)
                                                             {{ collect(explode(' ', $log->excusedBy->name))->take(2)->implode(' ') }}
+                                                        @elseif($log->response === 'declined')
+                                                            المستفيد عبر التطبيق
                                                         @else
                                                             غير محدد
                                                         @endif
                                                     </span>
                                                     <br>
                                                     <small class="text-muted" style="font-size: 10px;">
-                                                        تاريخ: {{ $log->excused_at }}
+                                                        تاريخ: {{ $log->excused_at ?? $log->responded_at ?? '-' }}
                                                     </small>
                                                     
                                                 @else
@@ -794,14 +791,20 @@
             let data = [];
 
             // عناوين الأعمدة فقط
-            data.push(["الاسم الرباعي", "رقم الهوية", "رقم الجوال"]);
+            data.push(["الاسم الرباعي", "رقم الهوية", "رقم الجوال", "قراءة الدعوة", "تأكيد استلام الدعوة", "رد الدعوة", "وقت الرد", "وقت سحب الدعوة", "وقت الحضور"]);
 
             // البيانات
             @foreach($logs as $log)
                 data.push([
                     "{{ $log->user->full_name ?? '-' }}",
                     "{{ $log->user->national_id ?? '-' }}",
-                    normalizeEgyptPhone("{{ $log->user->egypt_number ?? '' }}")
+                    normalizeEgyptPhone(@json($log->user->egypt_number ?? '')),
+                    @json($log->opened_at),
+                    @json($log->receipt_confirmed_at),
+                    @json($log->excused_at || $log->response === 'declined' ? 'معتذر' : ($log->response === 'will_attend' ? 'سأحضر' : ($log->message_type === 'invitation' ? 'لم يسجل رد' : ''))),
+                    @json($log->responded_at ?? $log->excused_at),
+                    @json($log->withdrawn_at),
+                    @json($log->attended_at)
                 ]);
             @endforeach
 

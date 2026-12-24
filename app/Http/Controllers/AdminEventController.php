@@ -139,7 +139,9 @@ private function normalizeArabic($text)
 
         $messageType = $request->message_type;
 
-        $query = MessageLog::with(['user','event'])
+        $query = MessageLog::with(['user','event', 'excusedBy'])
+            ->select('message_logs.*')
+            ->whereHas('user')
             ->where('event_id', $request->event_id);
 
         // 🔍 البحث الذكي
@@ -184,54 +186,11 @@ private function normalizeArabic($text)
             });
         }
 
-        // 🎯 الفلترة الأصلية (كما هي)
-        if ($messageType == 'received') {
-
-            $query->where('message_type', 'received')
-                  ->whereIn('delivery_status', ['sent','manual']);
-
-        } elseif ($messageType == 'invitation') {
-
-            $query->where('message_type', 'invitation')
-                  ->whereIn('delivery_status', ['sent','manual'])
-                  ->whereNull('excused_at');
-            
-        } elseif ($messageType == 'attended') {
-            $query->whereNotNull('attended_at');
+        $report = app(\App\Services\Association\AssociationEventReport::class);
+        if (isset($report::STATUSES[$messageType])) {
+            $report->filter($query, $messageType);
         }
-
-        elseif ($messageType == 'excused') {
-            $query->whereNotNull('excused_at');
-
-        } elseif ($messageType == 'not_attended') {
-
-            $query->where('message_type', 'invitation')
-                ->whereIn('delivery_status', ['sent','manual'])
-                ->whereNull('excused_at')
-                ->whereNotIn('telegram_user_id', function ($sub) use ($request) {
-
-                    $sub->select('telegram_user_id')
-                        ->from('message_logs')
-                        ->where('event_id', $request->event_id)
-                        ->whereNotNull('attended_at');
-
-                });
-        }
-        elseif ($messageType == 'not_received') {
-
-            $query->where('message_type', 'invitation')
-                ->whereIn('delivery_status', ['sent','manual'])
-                ->whereNull('excused_at')
-                ->whereNotIn('telegram_user_id', function ($sub) use ($request) {
-
-                    $sub->select('telegram_user_id')
-                        ->from('message_logs')
-                        ->where('event_id', $request->event_id)
-                        ->where('message_type', 'received')
-                        ->whereIn('delivery_status', ['sent','manual']);
-
-                });
-        }
+        $report->addStateColumns($query);
 
         $logs = $query->get();
     }

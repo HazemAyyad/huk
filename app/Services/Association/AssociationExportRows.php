@@ -28,11 +28,13 @@ final class AssociationExportRows
             $query = $this->records->query($module, $grant, $filter);
             $table = $query->getModel()->getTable();
             $columns = array_column($this->records->columns($module), 'name');
-            if ($module === 'message-log' && (isset($filter['event_id']) || isset($filter['event_status']))) {
+            if ($module === 'message-log') {
                 $people = $this->records->query('beneficiaries', $grant)->select('telegram_users.id', 'telegram_users.full_name', 'telegram_users.national_id');
                 $query->joinSub($people, 'report_people', fn ($join) => $join->on('report_people.id', '=', $table.'.telegram_user_id'));
                 $query->select($table.'.*', 'report_people.full_name', 'report_people.national_id');
                 $columns = [...$columns, 'full_name', 'national_id'];
+                app(AssociationEventReport::class)->addStateColumns($query);
+                $columns = [...$columns, ...AssociationEventReport::STATE_COLUMNS];
             }
             if ($module === 'ramadan-distributions' && isset($filter['distribution_date'])) {
                 $people = $this->records->query('ramadan-beneficiaries', $grant)->select('ramadan_beneficiaries.id', 'ramadan_beneficiaries.full_name', 'ramadan_beneficiaries.national_id');
