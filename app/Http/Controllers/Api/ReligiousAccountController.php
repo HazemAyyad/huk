@@ -50,10 +50,20 @@ final class ReligiousAccountController extends Controller
 
     public function sync(Request $request, QuranSync $sync)
     {
+        return $this->exchange($request, $sync, settings: false);
+    }
+
+    public function syncSettings(Request $request, QuranSync $sync)
+    {
+        return $this->exchange($request, $sync, settings: true);
+    }
+
+    private function exchange(Request $request, QuranSync $sync, bool $settings)
+    {
         $data = $request->validate(['operations' => 'present|array|max:250', 'operations.*' => 'array:id,key,base_revision,deleted,value',
             'operations.*.id' => 'required|uuid|distinct', 'operations.*.key' => 'required|string|max:80',
             'operations.*.base_revision' => 'required|integer|min:0', 'operations.*.deleted' => 'required|boolean', 'operations.*.value' => 'present']);
 
-        return response()->json(['data' => $sync->exchange($request->user(), $data['operations'])]);
+        return response()->json(['data' => $sync->exchange($request->user(), $data['operations'], $settings)]);
     }
 }

@@ -218,6 +218,8 @@ final class ReligiousIdentityController extends Controller
         if ($user->getAttribute('profile_photo_path')) {
             \Illuminate\Support\Facades\Storage::disk('public')->delete($user->profile_photo_path);
         }
+        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory("religious-accounts/{$user->id}/adhan");
+        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory("religious-accounts/{$user->id}/recordings");
 
         return response()->json(['data' => ['deleted' => true]]);
     }

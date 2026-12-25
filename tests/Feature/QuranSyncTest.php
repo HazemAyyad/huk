@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\ReligiousAccount;
 use App\Models\User;
 use App\Services\Quran\QuranSync;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -93,6 +95,74 @@ final class QuranSyncTest extends TestCase
         $response = $sync->exchange($owner, [$old]);
         $this->assertSame('2:3', $response['entities']->reading['value']['lastKey']);
         $this->assertSame(['reading'], $response['conflicts']);
+    }
+
+    public function test_settings_restore_only_to_their_owner_and_stay_out_of_the_quran_stream(): void
+    {
+        $owner = $this->owner();
+        $url = '/api/v1/religious/account/settings/sync';
+        Sanctum::actingAs($owner, ['quran:sync']);
+        $op = $this->op('settings:reminders');
+        $op['value'] = '{"enabled":true}';
+        $this->postJson($url, ['operations' => [$op]])->assertOk();
+        $this->postJson($url, ['operations' => []])->assertOk()
+            ->assertJsonPath('data.entities.settings:reminders.value', $op['value']);
+        $this->postJson('/api/v1/quran/sync', ['operations' => []])->assertOk()
+            ->assertJsonMissingPath('data.entities.settings:reminders');
+        $this->postJson($url, ['operations' => [$this->op('settings:token')]])->assertUnprocessable();
+
+        Sanctum::actingAs($this->owner('other@example.test'), ['quran:sync']);
+        $this->postJson($url, ['operations' => []])->assertOk()
+            ->assertJsonMissingPath('data.entities.settings:reminders');
+    }
+
+    public function test_uploaded_adhan_audio_is_private_and_restored_by_its_owner(): void
+    {
+        Storage::fake('local');
+        $owner = $this->owner();
+        $url = '/api/v1/religious/account/adhan-recordings';
+        $bytes = 'ID3'.str_repeat('x', 1024);
+        $this->getJson($url)->assertUnauthorized();
+        Sanctum::actingAs($owner, ['quran:sync']);
+        $id = $this->post($url, [
+            'name' => 'My adhan',
+            'recording' => UploadedFile::fake()->createWithContent('adhan.mp3', $bytes),
+        ])->assertOk()->assertJsonPath('data.sha256', hash('sha256', $bytes))->json('data.id');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->assertSame($bytes, $this->get("$url/$id")->assertOk()->streamedContent());
+        Sanctum::actingAs($this->owner('other@example.test'), ['quran:sync']);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+        $this->get("$url/$id")->assertNotFound();
+    }
+
+    public function test_prayer_and_dhikr_recordings_sync_with_original_ids_and_deletions(): void
+    {
+        Storage::fake('local');
+        $owner = $this->owner();
+        $scope = substr(hash('sha256', "account.{$owner->id}"), 0, 16);
+        $url = '/api/v1/religious/account/recordings';
+        $bytes = 'ID3'.str_repeat('z', 1024);
+        Sanctum::actingAs($owner, ['quran:sync']);
+        $prayer = "reminder-$scope-pn-current-fajr";
+        $dhikr = "dhikr-$scope-".str_repeat('a', 32);
+        foreach ([$prayer => 'prayer', $dhikr => 'recitation'] as $id => $purpose) {
+            $query = http_build_query([
+                'name' => 'Recording', 'purpose' => $purpose,
+                'kind' => $purpose === 'recitation' ? 'morning' : null,
+                'sha256' => hash('sha256', $bytes),
+            ]);
+            $this->call('PUT', "$url/$id?$query", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], $bytes)
+                ->assertOk()->assertJsonPath('data.id', $id);
+            $this->assertSame($bytes, $this->get("$url/$id")->assertOk()->streamedContent());
+        }
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'data');
+        $this->deleteJson("$url/$dhikr")->assertNoContent();
+        $this->get("$url/$dhikr")->assertNotFound();
+        $this->getJson($url)->assertOk()->assertJsonFragment(['id' => $dhikr, 'deleted' => true]);
+        Sanctum::actingAs($this->owner('other@example.test'), ['quran:sync']);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data');
+        $this->get("$url/$prayer")->assertNotFound();
+        $this->deleteJson("$url/$prayer")->assertNotFound();
     }
 
     public function test_reading_preferences_sync_with_legacy_compatibility_and_validation(): void

@@ -42,13 +42,17 @@ final class QuranSync
         }
     }
 
-    public function exchange(ReligiousAccount $account, array $operations): array
+    public function exchange(ReligiousAccount $account, array $operations, bool $settings = false): array
     {
         foreach ($operations as $op) {
-            $this->validateOperation($op);
+            if ($settings) {
+                $this->validateSetting($op);
+            } else {
+                $this->validateOperation($op);
+            }
         }
 
-        return DB::transaction(function () use ($account, $operations) {
+        return DB::transaction(function () use ($account, $operations, $settings) {
             $owner = ReligiousAccount::query()->lockForUpdate()->findOrFail($account->id);
             $acknowledged = $conflicts = [];
             foreach ($operations as $op) {
@@ -78,9 +82,39 @@ final class QuranSync
             $owner->save();
 
             return ['revision' => $owner->quran_revision, 'acknowledged' => $acknowledged, 'conflicts' => array_values(array_unique($conflicts)),
-                'entities' => (object) DB::table('quran_sync_entities')->where('religious_account_id', $owner->id)->get()->mapWithKeys(fn ($row) => [$row->entity_key => [
+                'entities' => (object) DB::table('quran_sync_entities')->where('religious_account_id', $owner->id)
+                    ->where('entity_key', $settings ? 'like' : 'not like', 'settings:%')->get()->mapWithKeys(fn ($row) => [$row->entity_key => [
                     'value' => $row->value === null ? null : json_decode($row->value, true, flags: JSON_THROW_ON_ERROR),
                     'deleted' => (bool) $row->deleted, 'revision' => (int) $row->revision]])->all()];
         }, 3);
+    }
+
+    private function validateSetting(array $op): void
+    {
+        $value = $op['value'];
+        $key = $op['key'];
+        $type = match ($key) {
+            'settings:prayer', 'settings:reminders', 'settings:adhkar',
+            'settings:sakinah', 'settings:community', 'settings:khatma',
+            'settings:quranAudio', 'settings:quranPlayback' => 'document',
+            'settings:tasbih.haptic', 'settings:tasbih.auto',
+            'settings:tasbih.countSound', 'settings:tasbih.goalSound', 'settings:theme.timed' => 'flag',
+            'settings:theme.mode', 'settings:theme.darkStyle', 'settings:theme.font',
+            'settings:theme.color', 'settings:theme.moreLayout', 'settings:locale', 'settings:contentLocale' => 'name',
+            'settings:theme.dayStart', 'settings:theme.nightStart' => 'minute',
+            'settings:theme.fontScale' => 'scale',
+            default => null,
+        };
+        $valid = match ($type) {
+            'document' => is_string($value) && strlen($value) <= 131072 && json_decode($value) instanceof \stdClass,
+            'flag' => is_bool($value),
+            'name' => is_string($value) && preg_match('/^[a-zA-Z0-9_-]{1,40}$/D', $value),
+            'minute' => is_int($value) && $value >= 0 && $value < 1440,
+            'scale' => (is_int($value) || is_float($value)) && $value >= .85 && $value <= 1.2,
+            default => false,
+        };
+        if ($type === null || ($op['deleted'] ? $value !== null : ! $valid)) {
+            throw ValidationException::withMessages(['operations' => 'Invalid account setting.']);
+        }
     }
 }
